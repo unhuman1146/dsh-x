@@ -143,6 +143,6 @@ pnpm pack
 
 ## 许可
 
-本项目采用 [MIT 许可](LICENSE)。保留[下一步建议](features/draft/LICENSE)、[Token 统计](features/stats/LICENSE)和 [P 协议](features/protocol/NOTICE.md)的原始许可说明。
+本项目的自有代码采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)。此前按 MIT 发布的版本仍保留其原授权。第三方组件仍按各自许可授权。保留[下一步建议](features/draft/LICENSE)、[Token 统计](features/stats/LICENSE)和 [P 协议](features/protocol/NOTICE.md)的原始许可说明。
 
 查看[更新记录](CHANGELOG.md)。
