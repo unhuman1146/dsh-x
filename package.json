@@ -4,7 +4,7 @@
   "description": "DSH·X 为 DeepSeek Harness 提供一体化模型选择与推理滑块、持续模式、Ultra 协作、个人资料及用量统计。",
   "type": "module",
   "main": "index.js",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "keywords": [
     "dsh-plugin",
     "deepseek-harness",
