@@ -1,0 +1,106 @@
+{
+  "name": "dsh-x",
+  "version": "0.1.0",
+  "description": "DSH·X 为 DeepSeek Harness 提供一体化模型选择与推理滑块、持续模式、Ultra 协作、个人资料及用量统计。",
+  "type": "module",
+  "main": "index.js",
+  "license": "MIT",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "productivity",
+    "usage"
+  ],
+  "icon": "./icon.svg",
+  "meta": {
+    "title": "DSH·X",
+    "description": "模型与推理滑块、持续模式、Ultra 协作、个人资料、Token 统计、套餐额度环及下一步建议。"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "scripts/build-client.js",
+    "features/*/*.js",
+    "features/computer/*.ps1",
+    "features/computer/*.cs",
+    "features/*/LICENSE",
+    "features/protocol/*.md",
+    "features/protocol/protocol.txt",
+    "skills/production-projects",
+    "features/ui-craft/assets",
+    "cordis.patch.yml",
+    "README.md",
+    "icon.svg",
+    "locale",
+    "LICENSE",
+    "CHANGELOG.md",
+    "docs/wordmark.svg",
+    "docs/preview.png"
+  ],
+  "engines": {
+    "dsh": ">=0.3.0-rc.4 <0.5.0"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    },
+    "catalog": {
+      "category": "ui",
+      "summary": {
+        "zh": "模型与推理滑块、持续模式、Ultra 协作、个人资料、Token 统计、套餐额度环及下一步建议。",
+        "en": "Integrated model and reasoning controls, persistent mode, Ultra collaboration, profiles, token statistics, quota rings and next-step suggestions."
+      },
+      "capabilities": [
+        "agents",
+        "sessions",
+        "goals",
+        "credentials",
+        "webServer",
+        "connection",
+        "settings",
+        "llm",
+        "sessionQuery",
+        "slots",
+        "locale",
+        "layout",
+        "skills",
+        "sessionController",
+        "workspaceRegistry",
+        "commands",
+        "systemPrompt",
+        "tools",
+        "approval",
+        "attachments"
+      ]
+    },
+    "compatibility": {
+      "dsh": ">=0.3.0-rc.4 <0.5.0",
+      "profiles": [
+        "web",
+        "desktop"
+      ],
+      "node": ">=20.18"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build-client.js",
+    "test": "node --test",
+    "prepack": "node scripts/build-client.js"
+  },
+  "author": "unhuman1146"
+}

@@ -1,0 +1,811 @@
+export function createPersistent(require) {
+  const React=require('react')
+  const {createElement:h,useState,useEffect,useRef}=React
+  const base='/plugins/dsh-x/persistent'
+  const PANE_KEY='dshx-reasoning-slider'
+  // Only condense a recognized DSH model/effort pair. Keep both native rows in
+  // the tree so DSH still owns model selection, navigation and focus restoration.
+  const useLayout=React.useLayoutEffect||useEffect
+  function ModelMenuBridge({openPane,openers,paneTitle,models,tm,...props}){
+    const markerRef=useRef(null)
+    const [fallback,setFallback]=useState(false)
+    const [modelRow,setModelRow]=useState(null)
+    useLayout(()=>{
+      const menu=markerRef.current?.closest?.('[data-model-menu]')
+      if(!menu||typeof openPane!=='function')return
+      const label=b=>(b?.firstElementChild?.textContent||b?.textContent||'').trim()
+      // MenuSurface renders a translucent backdrop before its children.
+      // Match the two native actions by content, never by child position.
+      const rows=Array.from(menu.querySelectorAll('button[role="menuitem"]:not([data-model-menu-pane])'))
+        .filter(b=>!markerRef.current.contains(b)&&b.closest('[data-model-menu]')===menu)
+      const model=rows.find(b=>b.querySelector('[data-model-id]'))||
+        rows.find(b=>label(b)===tm('menu.model',undefined,'模型'))
+      const effort=rows.find(b=>b!==model&&label(b)===paneTitle)
+      const inline=props.sessionId&&model&&window.CSS?.supports?.('selector(:has(*))')
+      setModelRow(inline?model:null)
+      if(inline){
+        setFallback(false)
+        const replaced=[model,effort].filter(Boolean)
+        for(const button of replaced)button.setAttribute('data-dshx-native-row','')
+        return()=>{for(const button of replaced)button.removeAttribute('data-dshx-native-row')}
+      }
+      const hasEffort=Array.from(menu.querySelectorAll('button')).some(b=>
+        !b.hasAttribute('data-model-menu-pane')&&label(b)===paneTitle)
+      setFallback(!hasEffort)
+      openers.set(menu,openPane)
+      return()=>{if(openers.get(menu)===openPane)openers.delete(menu)}
+    },[openPane,openers,paneTitle,props.sessionId,tm])
+    return h('span',{ref:markerRef,'data-dshx-model-bridge':'','data-dshx-inline':modelRow?'':undefined,
+      'aria-hidden':fallback||modelRow?undefined:true,style:{display:fallback||modelRow?'contents':'none'}},
+      modelRow?h(ReasoningPane,{...props,key:props.sessionId,models,tm,openModel:()=>modelRow.click()}):
+      fallback?h('button',{type:'button',role:'menuitem','data-model-menu-pane':PANE_KEY,
+        style:{display:'flex',alignItems:'center',width:'100%',border:0,background:'transparent',color:'inherit',padding:'8px 10px',font:'inherit',cursor:'pointer'},
+        onClick:()=>openPane({key:PANE_KEY,title:'持续模式'})},'∞　持续模式'):null)
+  }
+
+  const icon=(d,size=14,solid=false)=>h('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:solid?'currentColor':'none',
+    stroke:'currentColor',strokeWidth:solid?1.9:1.8,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d}))
+  // Stable particle positions across status refreshes, with no JS animation loop.
+  const stars=Array.from({length:33},(_,i)=>{
+    const unit=n=>Math.abs(Math.sin((i+1)*n)*10000)%1
+    const size=1.3+unit(2)*2.2
+    return h('i',{key:i,style:{left:0,top:0,width:size,height:size,offsetPath:'ellipse('+(39+unit(17)*8)+'% '+(24+unit(11)*14)+'% at 50% 50%)',offsetDistance:(i*100/33)+'%',
+      animationDelay:-unit(3)*9+'s',animationDuration:5.6+unit(5)*4.2+'s'}})
+  })
+
+  const boltState=new Map()
+  const edgeListeners=new Set()
+  function remember(key,value){
+    boltState.delete(key)
+    if(value!==undefined)boltState.set(key,value)
+    if(boltState.size>100)boltState.delete(boltState.keys().next().value)
+    for(const update of edgeListeners)update()
+  }
+  // Keep the effect on this composer while the model menu is closed. Read
+  // the same directory as the lightning button when the active model changes.
+  function RgbEdge({models,sessionId}){
+    const ref=useRef(null)
+    useLayout(()=>{
+      const card=ref.current?.closest('[data-composer-card]')
+      const session=sessionId||card?.getAttribute('data-composer-session')
+      if(!card||!session)return
+      let store
+      try{store=models.directoryFor(session)?.store}catch{return}
+      if(!store)return
+      const update=()=>{
+        const snap=store.getSnapshot()
+        const current=snap?.current
+        const key=JSON.stringify([session,current?.provider,current?.model])
+        const model=snap?.groups?.find(g=>g.id===current?.provider)?.models?.find(m=>m.id===current?.model)
+        card.toggleAttribute('data-dx-rgb',!!model&&boltState.get(key)==='rgb'&&!modelEfforts(model,current.provider).fast)
+      }
+      const unsubscribe=store.subscribe(update)
+      edgeListeners.add(update)
+      update()
+      return()=>{edgeListeners.delete(update);unsubscribe?.();card.removeAttribute('data-dx-rgb')}
+    },[models,sessionId])
+    return h('span',{ref,hidden:true,'aria-hidden':true})
+  }
+  const edgeCss=`
+    @property --dx-edge-angle{syntax:"<angle>";inherits:false;initial-value:0deg}
+    @keyframes dx-edge-sweep{to{--dx-edge-angle:360deg}}
+    [data-composer-card][data-dx-rgb]::before{
+      content:"";position:absolute;inset:-1px;border-radius:inherit;padding:2px;box-sizing:border-box;
+      pointer-events:none;z-index:2;
+      background:conic-gradient(from var(--dx-edge-angle,0deg),#ff3573,#ffaf1d,#42d671,#09cbd5,#1889ff,#9046ff,#ff3573);
+      mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
+      animation:dx-edge-sweep 3.6s linear infinite}
+    @media(prefers-reduced-motion:reduce){[data-composer-card][data-dx-rgb]::before{animation:none}}
+    @media(forced-colors:active){[data-composer-card][data-dx-rgb]::before{display:none}}
+  `
+  function FastBolt({identity,fast,active,change,disabled}){
+    const [rgb,setRgb]=useState(()=>boltState.get(identity)==='rgb')
+    const [message,setMessage]=useState('')
+    const [writing,setWriting]=useState(false)
+    const id='dshx-rgb-'+React.useId().replace(/[^\w-]/g,'')
+    const lit=fast?active:rgb
+    useEffect(()=>{
+      if(!message)return
+      const timeout=setTimeout(()=>setMessage(''),2600)
+      return()=>clearTimeout(timeout)
+    },[message])
+    async function click(){
+      if(writing)return
+      setMessage('')
+      if(!fast){
+        setRgb(!rgb);remember(identity,rgb?undefined:'rgb')
+        if(!rgb)setMessage('有RGB，速度立增30%！（迫真）')
+        return
+      }
+      if(disabled)return
+      setWriting(true)
+      try{
+        if(await change()){
+          if(!active)setMessage('这个真有快速模式，给你加速了')
+        }else setMessage('快速模式未能切换')
+      }finally{setWriting(false)}
+    }
+    const title=fast?(active?'关闭快速模式':'开启快速模式'):'RGB 闪电 · 仅视觉效果'
+    const paint=lit?'url(#'+id+')':'currentColor'
+    return h('span',{className:'dx-bolt-box'},
+      h('button',{type:'button',className:'dx-bolt','aria-pressed':!!lit,'aria-label':title,title,
+        'aria-disabled':writing||!!fast&&disabled||undefined,onClick:click},
+        h('svg',{width:16,height:16,viewBox:'0 0 24 24','aria-hidden':true},
+          h('defs',null,h('linearGradient',{id,x1:'0%',y1:'0%',x2:'88%',y2:'92%'},
+            ['#ff2975','#ffb900','#1ed287','#167dff','#b32bff'].map((color,i)=>h('stop',{key:i,offset:i/4,stopColor:color})))),
+          h('path',{d:'M14 2 3.9 14h7.3L10 22l10.1-12h-7.3Z',stroke:paint,fill:lit?paint:'none',strokeWidth:2,strokeLinejoin:'round'}))),
+      message?h('span',{className:'dx-bolt-note',role:'status'},message):null)
+  }
+
+  function modelEfforts(model,provider){
+    const r=model?.reasoning
+    const options=Array.isArray(r?.efforts)?r.efforts:[]
+    const fast=options.find(e=>/^(?:fast|fast[-_ ]mode)$/i.test(e.id)||/^(?:快速模式|Fast Mode)$/i.test(e.name||''))
+    const levels=options.filter(e=>e!==fast&&!(e.id==='off'&&e.id!==r.defaultEffort&&['deepseek-account','deepseek-official'].includes(provider)))
+    const ranks=['off','minimal','low','medium','high','xhigh','max']
+    const highest=levels.every(e=>ranks.includes(e.id))?
+      levels.reduce((a,b)=>!a||ranks.indexOf(b.id)>ranks.indexOf(a.id)?b:a,null):levels.at(-1)
+    return {fast,highest,levels}
+  }
+
+  function ModelList({snap,select,locked,openNative,close}){
+    const [query,setQuery]=useState('')
+    const [plans,setPlans]=useState(false)
+    const [groupId,setGroupId]=useState(snap?.current?.provider)
+    const root=useRef(null)
+    const groups=(snap?.groups||[]).filter(g=>g.models?.length)
+    const group=groups.find(g=>g.id===groupId)||groups.find(g=>g.id===snap.current?.provider)||groups[0]
+    const multiple=groups.length>1
+    const key=query.trim().toLowerCase()
+    const choices=(plans?groups:group?.models||[]).filter(row=>[row.name,row.id].join(' ').toLowerCase().includes(key))
+    const selected=row=>plans?row.id===group?.id:group.id===snap.current?.provider&&row.id===snap.current?.model
+    function back(){
+      if(plans){setPlans(false);setQuery('')}
+      else close()
+    }
+    function pick(row){
+      if(locked)return
+      if(plans){setGroupId(row.id);setPlans(false);setQuery('');return}
+      select(group.id,row,selected(row))
+    }
+    useLayout(()=>{
+      const node=root.current
+      if(!node)return
+      const target=node.querySelector('[aria-checked=true]')
+      const list=node.querySelector('.dx-options')
+      list.scrollTop=0
+      target?.scrollIntoView({block:'nearest'})
+      // Focus a non-editing control on touch devices to avoid opening the keyboard.
+      const control=window.matchMedia('(pointer:coarse)').matches?target||node.querySelector('button'):node.querySelector('input')
+      control?.focus({preventScroll:true})
+    },[plans,group?.id])
+    function keyboard(e){
+      if(e.key==='Escape'){
+        e.preventDefault();e.stopPropagation()
+        if(query)setQuery('')
+        else back()
+        return
+      }
+      if(e.key==='Enter'&&e.target.tagName==='INPUT'&&key&&choices.length){
+        e.preventDefault();e.stopPropagation();pick(choices[0]);return
+      }
+      if(!['ArrowDown','ArrowUp'].includes(e.key))return
+      e.stopPropagation();e.preventDefault()
+      const nodes=Array.from(e.currentTarget.querySelectorAll('button[role=menuitemradio]:enabled'))
+      const index=nodes.indexOf(e.target)
+      const next=index===-1?(e.key==='ArrowUp'?nodes.length-1:0):(index+(e.key==='ArrowDown'?1:-1)+nodes.length)%nodes.length
+      nodes[next]?.focus()
+    }
+    const caption=plans?'选择套餐':'选择模型'
+    const collection=multiple?(group?.name||group?.id):'默认'
+    const summary=h('span',null,h('span',null,collection),h('small',null,multiple?'套餐集（模型集）':'推荐模型集'))
+    return h('div',{className:'dx-picker',onKeyDown:keyboard,ref:root},
+      h('div',{className:'dx-picker-top'},
+        h('input',{type:'search',value:query,placeholder:caption,'aria-label':caption,
+          onChange:e=>setQuery(e.target.value)}),
+        h('button',{type:'button',className:'dx-back',onClick:back,title:plans?'返回模型列表':'返回推理强度',
+          'aria-label':plans?'返回模型列表':'返回推理强度'},icon('m15 5-7 7 7 7',13))),
+      h('div',{className:'dx-options',role:'menu','aria-label':caption},
+        !plans&&group&&!key?(multiple?h('button',{type:'button',className:'dx-collection',onClick:()=>setPlans(true),
+          title:'选择套餐',disabled:locked},summary,icon('m8 5 7 7-7 7',13)):h('div',{className:'dx-collection'},summary)):null,
+        choices.map(row=>h('button',{type:'button',role:'menuitemradio',key:(plans?'plan:':'model:')+row.id,
+          className:'dx-choice',title:row.id,'aria-checked':selected(row),disabled:locked,onClick:()=>pick(row)},
+          h('span',null,row.name||row.id),selected(row)?icon('m4 13 5 5L20 5',14):null)),
+        !choices.length?h('div',{className:'dx-note'},plans?'没有匹配的套餐':'没有匹配的模型'):null,
+        openNative&&(!groups.length||snap.failures?.length||snap.error)?h('button',{type:'button',onClick:openNative},'打开 DSH 模型列表'):null))
+  }
+
+
+  function SliderHeader({bolt,hasUltra,expanded,label,fixed,modelName,openModel,restore,warning,disabled,defaultName}){
+    const model=h('span',{className:'dx-name'},modelName)
+    return h('div',{className:'dx-header'},
+      h('div',{className:'dx-head'},
+        bolt,
+        h('strong',{title:fixed?'已固定推理等级 · '+label:label},fixed?'持续模式':label),
+        h('button',{type:'button',className:'dx-reset',disabled:disabled||fixed||!restore,
+          'aria-label':'恢复默认推理等级',title:fixed?'持续模式已固定推理等级':'恢复默认推理等级 · '+defaultName,
+          onClick:restore},icon('M3.5 4.5v5h5 M3.8 9a9 9 0 1 1-.4 5.2'))),
+      h('div',{className:'dx-sub'},
+        openModel?h('button',{type:'button',className:'dx-model','aria-expanded':!!expanded,onClick:openModel,title:modelName,'aria-label':'选择模型 · '+modelName},
+          model,icon('m8 5 7 7-7 7',11)):model,
+        hasUltra&&!fixed?h('span',{className:'dx-ultra-hint','aria-hidden':true},'Ultra · 最高档 + 团队协作'):null,
+        warning?h('span',{className:'dx-warning',role:'status'},'持续模式可能消耗更多额度'):null))
+  }
+
+
+  // The native range owns focus, keyboard steps and accessibility. Pointer movement
+  // changes only the visual track until release, so a drag sends one selection.
+  function EffortSlider({choices,index,busy,title,select,fixed,modelName,openModel,defaultIndex,warning,toggle,bolt,expanded,inline}){
+    const rail=useRef(null),gesture=useRef(null),keyStep=useRef(null)
+    const [preview,setPreview]=useState(null)
+    const [saving,setSaving]=useState(false)
+    const sending=useRef(false)
+    const last=choices.length-1
+    const shown=Math.min(last,preview??index)
+    const disabled=fixed||busy||saving
+    function reset(){
+      const g=gesture.current
+      gesture.current=null
+      if(g?.frame)cancelAnimationFrame(g.frame)
+      if(g?.input.hasPointerCapture(g.id))g.input.releasePointerCapture(g.id)
+      rail.current?.removeAttribute('data-moving')
+      rail.current?.style.removeProperty('--follow')
+      keyStep.current=null
+    }
+    useEffect(()=>()=>reset(),[])
+    useEffect(()=>{if((busy||fixed)&&!sending.current){reset();setPreview(null)}},[busy,fixed])
+    async function commit(i){
+      reset()
+      if(fixed||busy||sending.current||i===index||!choices[i]){setPreview(null);return}
+      sending.current=true
+      setSaving(true);setPreview(i)
+      try{await select(choices[i])}
+      finally{sending.current=false;setPreview(null);setSaving(false)}
+    }
+    function move(e){
+      const g=gesture.current
+      if(!g||g.id!==e.pointerId)return
+      g.pos=Math.max(0,Math.min(1,(e.clientX-g.left)/g.width))
+      if(!g.frame)g.frame=requestAnimationFrame(()=>{
+        g.frame=0
+        if(gesture.current!==g||!rail.current)return
+        rail.current.style.setProperty('--follow',g.pos*100+'%')
+        const next=Math.round(g.pos*last)
+        if(g.tick!==next){g.tick=next;setPreview(next)}
+      })
+    }
+    function down(e){
+      if(disabled||gesture.current||e.button!==0||e.isPrimary===false)return
+      e.preventDefault()
+      const input=e.currentTarget
+      input.focus({preventScroll:true})
+      const {left,width}=rail.current.getBoundingClientRect()
+      if(!width)return
+      input.setPointerCapture(e.pointerId)
+      gesture.current={id:e.pointerId,input,left,width,tick:shown}
+      rail.current.setAttribute('data-moving','')
+      move(e)
+    }
+    function up(e){
+      if(gesture.current?.id!==e.pointerId)return
+      move(e)
+      void commit(Math.round(gesture.current.pos*last))
+    }
+    function cancel(e){
+      if(!gesture.current||e?.pointerId!=null&&gesture.current.id!==e.pointerId)return
+      reset();setPreview(null)
+    }
+    const keys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown']
+    function keyDown(e){
+      if(e.key==='Escape'&&(gesture.current||keyStep.current!=null)){
+        e.stopPropagation();reset();setPreview(null);return
+      }
+      if(!keys.includes(e.key))return
+      e.currentTarget.closest('.dx-pane')?.setAttribute('data-keys','')
+      e.stopPropagation()
+      if(disabled||gesture.current){e.preventDefault();return}
+      keyStep.current=shown
+    }
+    function keyEnd(){
+      if(keyStep.current!=null)void commit(keyStep.current)
+    }
+    const label=choices[shown]?.label||title
+    const restore=defaultIndex<0?null:()=>{
+      if(disabled)return
+      rail.current?.previousElementSibling?.focus({preventScroll:true})
+      void commit(defaultIndex)
+    }
+    return h('div',{className:'dx-effort','data-disabled':disabled||undefined},
+      h(SliderHeader,{bolt,expanded,hasUltra:choices[last]?.ultra,label,fixed,modelName,openModel,restore,warning,disabled,defaultName:choices[defaultIndex]?.label||'默认'}),
+      h('div',{className:'dx-effort-row'},
+        last>0?h('div',{className:'dx-hit',
+          onPointerMove:e=>{
+            if(fixed||!choices[last]?.ultra)return
+            const rect=rail.current.getBoundingClientRect()
+            e.currentTarget.toggleAttribute('data-end',e.clientX>rect.right-rect.width/(2*last))
+          },onPointerLeave:e=>e.currentTarget.removeAttribute('data-end')},
+          h('input',{type:'range',min:0,max:last,step:1,value:shown,autoFocus:!fixed&&!inline,disabled:fixed,
+            'aria-label':title,'aria-valuetext':label,'aria-disabled':disabled||undefined,
+            onPointerDown:down,onPointerMove:move,onPointerUp:up,onPointerCancel:cancel,onLostPointerCapture:cancel,
+            onKeyDown:keyDown,onKeyUp:e=>{if(keys.includes(e.key))keyEnd()},
+            onBlur:()=>{cancel();keyEnd()},
+            onChange:e=>{
+              if(disabled||gesture.current)return
+              const i=Number(e.target.value)
+              if(keyStep.current==null)void commit(i)
+              else{keyStep.current=i;setPreview(i)}
+            }}),
+          h('div',{className:'dx-rail',ref:rail,style:{'--snap':shown/last*100+'%'},'aria-hidden':true},
+            h('div',{className:'dx-fill'}),
+            choices.map((c,i)=>h('i',{key:i,title:c.label,'data-ultra':c.ultra||undefined,'data-filled':i<=shown||undefined,style:{left:i/last*100+'%'}})),
+            h('b',{className:'dx-thumb'}))
+        ):h('div',{className:'dx-unavailable'},'当前模型没有可调节的推理等级。'),
+        h('div',{className:'dx-sky','aria-hidden':true},fixed?stars:null),
+        toggle)
+    )
+  }
+
+
+  const styles=`
+  [data-model-menu]:has([data-dshx-inline]){width:min(256px,100vw - 24px);padding:0;border-radius:16px;box-sizing:border-box;box-shadow:0 0 0 1px #8080802e,0 9px 21px #0000001a,0 2px 6px #00000008}
+  [data-model-menu]:has([data-dshx-inline]) button[data-dshx-native-row]:not(:focus){display:none}
+  [data-dshx-inline] .dx-pane{order:-1}
+  [data-model-menu]:has([data-dshx-inline])>button[data-model-menu-pane]{margin:0 6px 5px;width:auto;align-self:stretch}
+  .dx-pane{--dx-blue:#0069ca;--dx-violet:#592f9c;--dx-muted:var(--dsw-alias-label-secondary,#696969);--dx-ink:var(--dsw-alias-label-primary,#222);--dx-track:color-mix(in srgb,var(--dx-ink) 11%,transparent);--dx-ease:cubic-bezier(.2,.8,.2,1);--dx-knob:0 1px 3px #0002,0 0 0 1px #00000012;color:var(--dx-ink);padding:9px 12px 10px;min-width:0;width:100%;font-size:12px;font-weight:400;line-height:1.4;user-select:none}
+  .dx-pane,.dx-pane *{box-sizing:border-box}
+  .dx-pane button{appearance:none;cursor:pointer;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;border-radius:8px;transition:color .14s,background .14s}
+  .dx-pane button:hover:enabled{background:var(--dx-track)}
+  .dx-pane button:disabled,.dx-pane button[aria-disabled=true]{cursor:default}
+  .dx-pane svg{flex-shrink:0;display:block}
+  .dx-pane[data-keys] button:focus-visible,.dx-pane[data-keys] .dx-hit input:focus-visible+.dx-rail .dx-thumb{outline:2px solid var(--dx-blue);outline-offset:2px}
+  .dx-pane .dx-head{display:grid;grid-template-columns:22px minmax(0,1fr) 22px;align-items:center;text-align:center;gap:4px;height:22px}
+  .dx-pane .dx-head strong,.dx-pane .dx-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dx-pane .dx-head strong{font-size:14px;line-height:20px;font-weight:500;color:var(--dx-blue);transition:color .18s}
+  .dx-pane[data-on] .dx-head strong{color:var(--dx-violet);font-weight:600}
+  .dx-pane .dx-bolt,.dx-pane .dx-reset{display:grid;place-items:center;width:22px;height:22px;border-radius:50%}
+  .dx-pane .dx-bolt{margin-left:-3px}
+  .dx-pane .dx-reset{margin-left:3px;color:var(--dx-muted);opacity:.78}
+  .dx-pane .dx-reset:hover:enabled{color:var(--dx-ink);opacity:1}
+  .dx-pane .dx-reset svg{transition:transform .24s var(--dx-ease)}
+  .dx-pane .dx-reset:active:enabled svg{transform:rotate(-65deg)}
+  .dx-pane .dx-sub,.dx-pane .dx-model{display:flex;align-items:center;justify-content:center;height:19px;gap:1px}
+  .dx-pane .dx-sub{font-size:12px;line-height:18px;color:var(--dx-muted);position:relative}
+  .dx-pane .dx-model{padding:0 5px;max-width:100%}
+  .dx-pane .dx-model svg{opacity:.8}
+  .dx-pane .dx-warning{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;animation:dx-appear .2s ease-out}
+  .dx-pane .dx-sub:has(.dx-warning)>:first-child:not(:focus){opacity:0;pointer-events:none}
+  .dx-pane .dx-model:focus+.dx-warning{display:none}
+  .dx-pane .dx-effort-row{direction:ltr;display:flex;align-items:center;position:relative;gap:13px;margin-top:8px;min-height:29px}
+  .dx-pane .dx-hit,.dx-pane .dx-unavailable{flex:1;position:relative;display:grid;align-items:center;min-width:0;height:29px;transition:opacity .16s}
+  .dx-pane .dx-unavailable{font-size:11px;color:var(--dx-muted)}
+  .dx-pane .dx-hit input[type=range]{appearance:none;opacity:0;cursor:grab;position:absolute;inset:0;z-index:2;width:100%;height:100%;margin:0;touch-action:none}
+  .dx-pane .dx-hit input[type=range]:active{cursor:grabbing}
+  .dx-pane .dx-effort[data-disabled] input{cursor:default}
+  .dx-pane .dx-rail{--x:var(--follow,var(--snap));position:relative;margin-inline:13px;height:24px;pointer-events:none}
+  .dx-pane .dx-rail::before,.dx-pane .dx-fill,.dx-pane .dx-thumb,.dx-pane .dx-rail i{position:absolute;display:block;border-radius:99px}
+  .dx-pane .dx-rail::before{content:"";inset:0 -13px;background:var(--dx-track);box-shadow:inset 0 0 0 .6px #80808033}
+  .dx-pane .dx-fill{height:100%;left:-13px;width:calc(var(--x) + 13px);border-radius:12px 0 0 12px;background:#0069ca;transition:width .19s var(--dx-ease)}
+  .dx-pane .dx-rail i{top:50%;transform:translate(-50%,-50%);width:4px;height:4px;background:color-mix(in srgb,var(--dx-ink) 25%,transparent)}
+  .dx-pane .dx-rail i[data-filled]{background:#ffffff57}
+  .dx-pane .dx-thumb{left:var(--x);top:50%;width:27px;height:27px;transform:translate(-50%,-50%);border:1px solid #0000000e;background:#fff;transition:left .19s var(--dx-ease),transform .14s,box-shadow .14s;box-shadow:var(--dx-knob)}
+  .dx-pane .dx-hit:hover .dx-thumb{box-shadow:0 2px 5px #0003,0 0 0 1px #00000017}
+  .dx-pane .dx-rail[data-moving] .dx-thumb{transform:translate(-50%,-50%) scale(1.07);transition-property:transform,box-shadow}
+  .dx-pane .dx-rail[data-moving] .dx-fill{transition:none}
+  .dx-pane .dx-sky{position:absolute;inset:50% 14px auto 0;height:24px;transform:translateY(-50%) scaleX(.86);transform-origin:right center;pointer-events:none;overflow:hidden;opacity:0;border-radius:12px 0 0 12px;background:linear-gradient(102deg,#49356f,#805bb3 47%,#8958d8 86%,#7549ae);transition:opacity .16s,transform .24s var(--dx-ease)}
+  .dx-pane .dx-sky i{position:absolute;display:block;border-radius:50%;background:#fff;opacity:.62;offset-rotate:0deg;animation:dx-orbit 7s linear infinite}
+  .dx-pane[data-on] .dx-sky{opacity:1;transform:translateY(-50%)}
+  .dx-pane[data-on] .dx-hit,.dx-pane[data-on] .dx-unavailable{opacity:0;pointer-events:none}
+  .dx-pane .dx-infinity{border-radius:50%;width:28px;height:28px;z-index:2;position:relative;display:grid;flex:none;place-items:center;color:var(--dx-ink);background:var(--dx-track);border:.6px solid #80808026;transition:transform .16s,color .16s,background .16s,box-shadow .16s}
+  .dx-pane .dx-infinity:hover:enabled{transform:scale(1.055);background:color-mix(in srgb,var(--dx-ink) 15%,transparent)}
+  .dx-pane .dx-infinity:active:enabled{transform:scale(.93)}
+  .dx-pane .dx-infinity[aria-checked=true],.dx-pane .dx-infinity[aria-checked=true]:hover:enabled{color:#562e9d;background:white;border-color:#5b388528;box-shadow:var(--dx-knob)}
+  .dx-pane .dx-infinity[aria-checked=true]::after{content:"";position:absolute;inset:-1px;border-radius:50%;pointer-events:none;animation:dx-pulse .42s ease-out}
+  .dx-pane .dx-infinity::before{content:attr(data-hint);font-size:11px;white-space:nowrap;position:absolute;bottom:calc(100% + 5px);right:-5px;background:#252526;color:white;padding:4px 8px;border-radius:7px;pointer-events:none;opacity:0;transition:opacity .1s}
+  @media(hover:hover){.dx-pane .dx-infinity:hover::before{opacity:1;transition-delay:.55s}}
+  .dx-pane .dx-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .dx-pane .dx-note{color:var(--dx-muted);font-size:11.5px;margin-top:8px;line-height:1.6;max-height:7em;overflow:auto;overflow-wrap:anywhere}
+  .dx-pane .dx-wake{color:var(--dx-blue);padding:2px 7px;margin-left:5px;background:var(--dx-track)}
+  .dx-pane [role=alert]{color:var(--dsw-alias-state-error-primary,#c34b46);font-size:11px;overflow-wrap:anywhere;margin-top:5px}
+  @keyframes dx-appear{from{opacity:0;transform:translateY(3px)}}
+  @keyframes dx-pulse{from{box-shadow:0 0 0 1px #9862df85}to{box-shadow:0 0 0 6px #9862df00}}
+  .dx-head{position:relative}
+  .dx-pane .dx-bolt[aria-pressed=true] svg{filter:drop-shadow(0 0 3px #4b6df755);animation:dx-rgb 2.9s linear infinite}
+  .dx-bolt-note{position:absolute;inset:0 19px 0 22px;display:grid;place-items:center;color:var(--dx-ink);font-size:11.5px;white-space:nowrap;animation:dx-note-in .25s var(--dx-ease);pointer-events:none}
+  .dx-head:has(.dx-bolt-note) strong{visibility:hidden}
+  @keyframes dx-rgb{to{filter:drop-shadow(0 0 3px #4b6df755) hue-rotate(360deg)}}
+  @keyframes dx-note-in{from{opacity:0;transform:translate(-6px,3px)}}
+  @keyframes dx-orbit{0%{offset-distance:0%;opacity:.45}50%{opacity:.94}100%{offset-distance:100%;opacity:.45}}
+  .dx-pane .dx-rail i[data-ultra]{width:12px;height:12px;clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%);background:#8d61dc}
+  .dx-pane[data-ultra]:not([data-on]) .dx-head strong{color:var(--dx-violet);font-weight:600}
+  .dx-pane[data-ultra] .dx-fill{background:linear-gradient(90deg,#0069ca,#8152d2)}
+  .dx-pane[data-ultra] .dx-thumb::before{content:'✦';display:block;text-align:center;line-height:25px;color:#744bcf;font-size:15px}
+  .dx-pane[data-open] .dx-model svg{transform:rotate(90deg)}
+  .dx-pane[data-open]{padding:4px;display:flex;flex-direction:column}
+  .dx-pane[data-open] .dx-effort,.dx-pane[data-open]>.dx-note{display:none}
+  .dx-pane .dx-picker{min-width:0;display:flex;flex-direction:column;min-height:0;text-align:left}
+  .dx-picker-top{display:flex;min-height:26px;align-items:center;gap:4px;padding:0 3px 0 8px}
+  .dx-picker .dx-picker-top input{border:0;outline:0;padding:0;height:25px;min-width:0;flex:1;background:transparent;color:var(--dx-ink);font:inherit;line-height:20px}
+  .dx-picker-top input::placeholder{color:var(--dx-muted);opacity:.8}
+  .dx-picker .dx-back{height:22px;width:22px;display:grid;place-items:center;color:var(--dx-muted)}
+  .dx-options{max-height:min(286px,100dvh - 150px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dx-ink) 29%,transparent) transparent}
+  .dx-options button,.dx-options .dx-collection{font-size:12.5px;display:flex;align-items:center;justify-content:space-between;border-radius:12px;gap:8px;width:100%;padding:5px 9px;text-align:left;min-height:29px;line-height:18px}
+  .dx-options button span,.dx-options .dx-collection span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+  .dx-options .dx-collection small{display:block;color:var(--dx-muted);font-size:11.5px;line-height:16px;opacity:.85}
+  .dx-options .dx-choice:focus-visible{background:var(--dx-track);outline-offset:-2px}
+  .dx-pane .dx-options button:hover:enabled{background:color-mix(in srgb,var(--dx-ink) 6%,transparent)}
+  .dx-options .dx-note{padding:0 8px 8px}
+  .dx-question{border-top:1px solid var(--dx-track);padding-top:7px;margin-top:8px;min-width:0}
+
+
+  .dx-question{line-height:1.65;font-size:11.5px}
+  .dx-question div{display:flex;justify-content:flex-end;gap:6px;margin-top:4px}
+  .dx-question button{color:var(--dx-blue);padding:3px 7px}
+  [data-model-menu]:has(.dx-pane[data-team]) button[data-model-menu-pane="agent-team"]{display:none}
+  .dx-pane[data-open],.dx-pane:has(.dx-question){overflow:auto;max-height:min(352px,100dvh - 100px)}
+  .dx-pane .dx-ultra-hint{position:absolute;left:0;right:0;text-align:center;line-height:18px;opacity:0;pointer-events:none;color:var(--dx-violet);font-size:11px}
+  .dx-pane:has(.dx-hit[data-end]) .dx-model{visibility:hidden}
+  .dx-pane:has(.dx-hit[data-end]) .dx-ultra-hint{opacity:1}
+
+
+  @supports(color:light-dark(black,white)){.dx-pane{--dx-blue:light-dark(#0069ca,#76baff);--dx-violet:light-dark(#592f9c,#c9a6ff)}}
+  [data-theme=dark] .dx-pane{--dx-blue:#76baff;--dx-violet:#c9a6ff}
+  @media(prefers-reduced-motion:reduce){.dx-pane *,.dx-pane *::before,.dx-pane *::after{transition:none!important;animation:none!important}}
+  @media(forced-colors:active){.dx-pane .dx-thumb,.dx-pane .dx-rail::before,.dx-pane .dx-sky{border:1px solid ButtonText}.dx-pane .dx-rail i,.dx-pane .dx-fill{forced-color-adjust:none;background:Highlight}.dx-pane .dx-thumb{background:Canvas}}
+
+
+  `
+
+
+  function usePersistent(sessionId){
+    const [data,setData]=useState(null)
+    const [error,setError]=useState('')
+    const [pending,setPending]=useState(false)
+    const api=useRef(null)
+    useEffect(()=>{
+      if(!sessionId)return
+      let disposed=false,timer,current,writing=false,delay=2000
+      function schedule(){
+        clearTimeout(timer)
+        if(!disposed&&!document.hidden)timer=setTimeout(()=>request(),delay)
+      }
+      async function request(action){
+        if(disposed||writing)return
+        clearTimeout(timer)
+        current?.abort()
+        const ctl=current=new AbortController()
+        const timeout=setTimeout(()=>ctl.abort(),10000)
+        writing=!!action
+        if(action){setPending(true);setError('')}
+        try{
+          const path=action?'/action':'/status?session='+encodeURIComponent(sessionId)
+          const res=await fetch(base+path,{
+            method:action?'POST':'GET',cache:'no-store',credentials:'same-origin',
+            headers:{'x-dsh-x-persistent':'1',...(action?{'content-type':'application/json'}:{})},
+            body:action?JSON.stringify({sessionId,action}):undefined,signal:ctl.signal,
+          })
+          const result=await res.json().catch(()=>null)
+          if(!res.ok||!result?.ok)throw new Error(result?.error||'操作未完成，请重试')
+          if(disposed||current!==ctl)return
+          setData(result)
+          if(action){
+            setError('')
+            window.dispatchEvent(new CustomEvent('dshx-mode',{detail:sessionId}))
+          }
+          else setError(previous=>previous==='操作超时，正在核对状态'?'':previous)
+          delay=result.state?.enabled?1800:5000
+          return result
+        }catch(err){
+          if(disposed||current!==ctl)return
+          if(action)setError(ctl.signal.aborted?'操作超时，正在核对状态':String(err.message||err))
+          else setData(prev=>({...prev,offline:true}))
+          delay=action?300:Math.min(15000,Math.max(2000,delay*1.5))
+        }finally{
+          clearTimeout(timeout)
+          if(!disposed&&current===ctl){writing=false;current=null;setPending(false);schedule()}
+        }
+      }
+      function visible(){
+        clearTimeout(timer)
+        if(!document.hidden&&!writing)void request()
+      }
+      const modeChanged=e=>{if(e.detail===sessionId&&!writing)void request()}
+      window.addEventListener('dshx-mode',modeChanged)
+      api.current=request
+      document.addEventListener('visibilitychange',visible)
+      void request()
+      return()=>{
+        disposed=true;api.current=null;clearTimeout(timer);current?.abort()
+        document.removeEventListener('visibilitychange',visible)
+        window.removeEventListener('dshx-mode',modeChanged)
+      }
+    },[sessionId])
+    return {data,error,pending,run:action=>api.current?.(action)}
+  }
+
+  function InfinityButton({on,disabled,phase,run}){
+    return h('button',{type:'button',role:'switch','aria-checked':on,'aria-label':'持续模式',
+      className:'dx-infinity','data-phase':phase,'data-hint':on?'关闭持续模式':'持续模式','aria-disabled':disabled||undefined,
+      onClick:e=>{
+        if(disabled)return
+        e.currentTarget?.focus({preventScroll:true})
+        run(on?'stop':'enable')
+      }},
+      h('svg',{width:17,height:17,viewBox:'0 0 24 24',fill:'none','aria-hidden':true},
+        h('path',{d:'M12 12C10 9.1 8.4 7.5 6.5 7.5a4.5 4.5 0 0 0 0 9c4.3 0 6.7-9 11-9a4.5 4.5 0 0 1 0 9c-1.9 0-3.5-1.6-5.5-4.5Z',stroke:'currentColor',strokeWidth:2.4,strokeLinecap:'round',strokeLinejoin:'round'})))
+  }
+
+  function ReasoningPane({locked=false,sessionId,models,tm,openModel,dismiss,teams,useProjection,useSession,reportFailure=()=>{}}){
+    const {data,error,pending:changing,run}=usePersistent(sessionId)
+    const [directory]=useState(()=>{try{return models.directoryFor(sessionId)}catch{return null}})
+    const [snap,setSnap]=useState(()=>directory?.store.getSnapshot())
+    useEffect(()=>{
+      if(!directory)return
+      const refresh=()=>setSnap(directory.store.getSnapshot())
+      const unsubscribe=directory.store.subscribe(refresh)
+      refresh()
+      return unsubscribe
+    },[directory])
+    const current=snap?.current
+    const group=snap?.groups?.find(g=>g.id===current?.provider)
+    const model=group?.models.find(m=>m.id===current?.model)
+    const reasoning=model?.reasoning
+    const {fast,highest,levels}=modelEfforts(model,current?.provider)
+    const [picker,setPicker]=useState(false)
+    const [writing,setWriting]=useState(false)
+    const [confirm,setConfirm]=useState(null)
+    const [issue,setIssue]=useState('')
+    const team=useProjection?.('agentTeam')
+    const lastUsed=useProjection?.('modelSelection')?.lastUsed
+    const child=useSession?.(s=>!!s.subagent)||false
+    const teamAvailable=!!(sessionId&&team&&teams?.current&&!child)
+    const ultra=teamAvailable&&team.enabled===true
+    const identity=JSON.stringify([sessionId,current?.provider,current?.model])
+    const choices=[]
+    if(reasoning?.defaultEffort===undefined)choices.push({effort:undefined,label:tm('effort.providerDefault',undefined,'Default')})
+    for(const e of levels)choices.push({effort:e.id,label:e.name||e.id})
+    const effective=current?.reasoningEffort??reasoning?.defaultEffort
+    const fastOn=!!fast&&effective===fast.id
+    let index=choices.findIndex(c=>c.effort===effective)
+    if(index<0&&fastOn){
+      index=choices.findIndex(c=>c.effort===boltState.get(identity)?.previous)
+      if(index<0)index=0
+    }else if(index<0){
+      choices.push({effort:effective,label:String(effective??'默认')})
+      index=choices.length-1
+    }
+    const pending=snap?.pending
+    if(pending&&pending.provider===current?.provider&&pending.model===current?.model){
+      const next=choices.findIndex(c=>c.effort===(pending.reasoningEffort??reasoning?.defaultEffort))
+      if(next>=0)index=next
+    }
+    const allowUltra=teamAvailable&&!!model&&choices.length>0
+    if(allowUltra){
+      choices.push({effort:highest?.id,label:'Ultra',ultra:true})
+      if(ultra)index=choices.length-1
+    }
+    function failure(err){
+      const message=err?.code==='session/writer-held'?tm('error.sessionInUse',undefined,'会话正被其他 DSH 实例使用。'):
+        String(err?.message||err?.code||'选择失败')
+      setIssue(message);reportFailure(message)
+      return false
+    }
+    async function save(provider,id,effort){
+      const result=await directory.select({provider,model:id,...(effort===undefined?{}:{reasoningEffort:effort})})
+      if(!result?.ok)throw result?.error||new Error('无法确认模型设置。')
+    }
+    async function teamSelect(enabled){
+      const reply=await teams.current.setEnabled(sessionId,enabled)
+      if(!reply?.ok)throw reply?.error||new Error('无法确认团队协作设置。')
+    }
+    async function select(choice,confirmed=false){
+      if(writing||locked||pending||changing||!current)return false
+      if(ultra&&!choice.ultra&&!confirmed&&lastUsed){
+        setConfirm(choice)
+        return false
+      }
+      setIssue('');setWriting(true);setConfirm(null)
+      const changed=effective!==(choice.effort??reasoning?.defaultEffort)
+      try{
+        if(changed)await save(current.provider,current.model,choice.effort)
+        if(!!choice.ultra!==ultra){
+          try{await teamSelect(!!choice.ultra)}
+          catch(err){
+            // If the switch fails, only undo an effort this action still owns.
+            const latest=directory.store.getSnapshot().current
+            if(changed&&latest?.provider===current.provider&&latest?.model===current.model&&
+               (latest.reasoningEffort??reasoning?.defaultEffort)===(choice.effort??reasoning?.defaultEffort)){
+              try{await save(current.provider,current.model,current.reasoningEffort)}
+              catch{return failure(new Error('团队切换失败，原推理档位未能恢复，请检查当前设置。'))}
+            }
+            throw err
+          }
+        }
+        return true
+      }catch(err){return failure(err)}
+      finally{setWriting(false)}
+    }
+    async function flipFast(){
+      const remembered=boltState.get(identity)?.previous
+      const previous=levels.some(e=>e.id===remembered)?remembered:reasoning?.defaultEffort===fast.id?levels[0]?.id:reasoning?.defaultEffort
+      const target=fastOn?previous:fast.id
+      if(!await select({effort:target}))return false
+      const actual=directory.store.getSnapshot().current
+      if(actual?.provider!==current.provider||actual?.model!==current.model||
+         (actual.reasoningEffort??reasoning?.defaultEffort)!==target)return false
+      remember(identity,fastOn?undefined:{previous:effective})
+      return true
+    }
+    function foldPicker(){
+      pane.current?.querySelector('.dx-model')?.focus({preventScroll:true})
+      setPicker(false)
+    }
+    async function chooseModel(provider,next,chosen){
+      if(chosen){foldPicker();return}
+      if(writing||locked||pending||changing)return
+      setWriting(true);setIssue('');setConfirm(null)
+      pane.current?.querySelector('.dx-model')?.focus({preventScroll:true})
+      try{
+        await save(provider,next.id,ultra?modelEfforts(next,provider).highest?.id:undefined)
+        setPicker(false)
+      }catch(err){failure(err)}
+      finally{setWriting(false)}
+    }
+
+
+    const pane=useRef(null)
+    const wasPicker=useRef(false)
+    useLayout(()=>{
+      if(wasPicker.current&&!picker)pane.current?.querySelector('.dx-model')?.focus({preventScroll:true})
+      wasPicker.current=picker
+    },[picker])
+    const [warning,setWarning]=useState(false)
+    const on=!!data?.state?.enabled
+    const phase=data?.state?.phase||'off'
+    const ready=!!data?.ok&&!data?.offline
+    const blocked=!ready||(!on&&(locked||!!pending))
+    const disabled=writing||changing||blocked
+    const stateLabel={idle:'已开启',working:'进行中',resting:data?.state?.resultReady?'已交付 · 休息中':'休息中',complete:'已完成',blocked:'受阻',off:'已关闭'}[phase]
+    const title=tm('menu.effort',undefined,'推理等级')
+    const modelName=model?.name||current?.model||tm('menu.model',undefined,'模型')
+    const adjustable=choices.length>1&&(reasoning||allowUltra)
+    const defaultIndex=choices.findIndex(c=>c.effort===reasoning?.defaultEffort)
+    const notice=!sessionId?'请先打开会话':data?.offline?'状态暂不可用，正在重连':
+      ['resting','complete','blocked'].includes(phase)?data?.state?.status||stateLabel:''
+    // A native DSH menu treats Tab on a switch as activation. Keep keyboard
+    // navigation local while focus moves between the controls in this pane.
+    function navigate(e){
+      const el=e.currentTarget
+      el.setAttribute('data-keys','')
+      if(e.key==='Escape'&&(picker||confirm)){
+        e.preventDefault();e.stopPropagation()
+        if(confirm)setConfirm(null)
+        if(picker)foldPicker()
+        return
+      }
+      if(e.key!=='Tab')return
+      const nodes=[...el.querySelectorAll('input:not([disabled]),button:not([disabled]):not([tabindex="-1"])')]
+      if(openModel){
+        const others=el.closest('[data-model-menu]')?.querySelectorAll('button[data-model-menu-pane]:enabled')||[]
+        nodes.push(...Array.from(others).filter(node=>node.getClientRects().length))
+      }
+      const visible=nodes.filter(n=>n.getClientRects().length)
+      const i=visible.indexOf(e.target)
+      const next=visible[i+(e.shiftKey?-1:1)]
+      if(i<0)return
+      e.stopPropagation()
+      if(next||dismiss){
+        e.preventDefault()
+        if(next)next.focus()
+        else dismiss()
+      }
+    }
+    useEffect(()=>{
+      if(!warning)return
+      const timer=setTimeout(()=>setWarning(false),1900)
+      return()=>clearTimeout(timer)
+    },[warning])
+    // Focus after the initial status read so reopening an active session does
+    // not focus and immediately disable the range (which closes a DSH menu).
+    const focused=useRef(false)
+    useLayout(()=>{
+      // On Escape, DSH initially restores focus to its model row. Transfer
+      // focus before hiding that row, or the menu closes on a null blur.
+      const el=pane.current,menu=el?.closest('[data-model-menu]')
+      if(openModel&&menu?.contains(document.activeElement)&&document.activeElement?.hasAttribute('data-dshx-native-row'))
+        el.querySelector('.dx-model')?.focus({preventScroll:true})
+    },[openModel])
+    useLayout(()=>{
+      if(!on)setWarning(false)
+      if(!openModel||!data||focused.current)return
+      focused.current=true
+      const el=pane.current
+      if(!el||el.closest('[data-model-menu]')?.contains(document.activeElement))return
+      const target=el.querySelector('input:enabled')||el.querySelector('.dx-infinity')
+      target?.focus({preventScroll:true})
+    },[openModel,data,on])
+    async function action(name){
+      if(disabled)return
+      if(name==='wake')pane.current?.querySelector('.dx-infinity')?.focus({preventScroll:true})
+      const result=await run(name)
+      if(name==='enable'&&result?.state?.enabled)setWarning(true)
+    }
+    const bolt=h(FastBolt,{key:identity,identity,fast,active:fastOn,change:flipFast,disabled:disabled||on||ultra})
+    const toggle=h(InfinityButton,{on,disabled,phase,run:action})
+    return h('div',{className:'dx-pane',ref:pane,'data-on':on||undefined,'data-open':picker||undefined,'data-ultra':ultra||undefined,'data-team':allowUltra||undefined,onKeyDown:navigate,
+      onPointerDownCapture:e=>e.currentTarget.removeAttribute('data-keys')},
+      h('style',null,styles),
+      h(EffortSlider,{
+        key:identity,
+        choices:adjustable?choices:[],index,title,modelName,openModel:snap?.groups?.length?()=>{setConfirm(null);setPicker(p=>!p)}:openModel,defaultIndex:adjustable?defaultIndex:-1,
+        bolt,expanded:picker,inline:!!openModel,fixed:on,busy:writing||!!confirm||changing||locked||!!pending||snap?.status==='selecting'||!!sessionId&&!data,select,warning:warning&&on,toggle,
+      }),
+      picker?h(ModelList,{snap,select:chooseModel,locked:locked||!!pending||writing||changing,openNative:openModel,close:foldPicker}):null,
+      confirm?h('div',{className:'dx-question'},'退出 Ultra 会关闭当前会话的团队协作，可能影响进行中的任务和缓存复用。',
+        h('div',null,h('button',{type:'button',onClick:()=>setConfirm(null)},'取消'),
+        h('button',{type:'button',onClick:()=>void select(confirm,true)},'退出 Ultra'))):null,
+      issue?h('div',{role:'alert'},issue):null,
+      h('span',{className:'dx-status',role:'status'},changing?'正在更新…':ready?stateLabel:'正在读取状态'),
+      notice?h('div',{className:'dx-note'},notice,
+        phase==='resting'?h('button',{type:'button',className:'dx-wake',disabled,onClick:()=>action('wake')},'唤醒'):null):null,
+      error?h('div',{role:'alert'},error):null)
+  }
+
+
+  return {apply(ctx){
+    ctx.inject(['modelDirectories','slots','locale'],scope=>{
+      const models=scope.modelDirectories
+      const teams={current:null}
+      scope.inject?.(['remote','remote:agentTeams'],api=>{
+        const service=api.remote.agentTeams
+        teams.current=service
+        api.effect(()=>()=>{if(teams.current===service)teams.current=null},'dsh-x: Team mode')
+      })
+      const bound=scope.locale.bind('model')
+      const tm=(key,params,fallback)=>{
+        try{
+          const value=bound(key,params)
+          if(typeof value==='string'&&value!==key)return value
+        }catch{}
+        return fallback??key
+      }
+      const menuOpeners=new Map()
+      const paneTitle=tm('menu.effort',undefined,'推理等级')
+      scope.effect(()=>{
+        if(typeof window==='undefined')return undefined
+        function onClick(event){
+          const target=event.target
+          if(!target||typeof target.closest!=='function')return
+          const button=target.closest('button')
+          const menu=button?.closest('[data-model-menu]')||null
+          if(!menu)return
+          const openMenu=menuOpeners.get(menu)
+          if(!openMenu)return
+          if(button.hasAttribute('data-model-menu-pane'))return
+          if((button.firstElementChild?.textContent||button.textContent||'').trim()!==paneTitle)return
+          event.preventDefault()
+          event.stopPropagation()
+          event.stopImmediatePropagation?.()
+          openMenu({key:PANE_KEY,title:paneTitle})
+        }
+        window.addEventListener('click',onClick,true)
+        return()=>window.removeEventListener('click',onClick,true)
+      },'dsh-x: persistent reasoning row bridge')
+      scope.effect(()=>{
+        if(typeof document==='undefined')return
+        const style=document.createElement('style')
+        style.textContent=edgeCss
+        document.head.appendChild(style)
+        return()=>style.remove()
+      },'dsh-x: RGB composer border')
+      scope.slots.inject('conversation.input.right',()=>scope.slots.register({
+        name:'conversation.input.right',id:'dshx-rgb-edge',order:999,
+      },props=>h(RgbEdge,{models,sessionId:props.sessionId})))
+      scope.slots.inject('conversation.input.model.options',()=>scope.slots.register({
+        name:'conversation.input.model.options',id:'dshx-reasoning-bridge',order:10,
+      },props=>h(ModelMenuBridge,{...props,openers:menuOpeners,paneTitle,models,tm,teams})))
+      scope.slots.inject('conversation.input.model.pane',()=>scope.slots.register({
+        name:'conversation.input.model.pane',key:PANE_KEY,
+      },props=>h(ReasoningPane,{...props,key:props.sessionId,models,tm,teams})))
+    })
+  }}
+}

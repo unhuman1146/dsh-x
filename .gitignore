@@ -1,0 +1,30 @@
+# Local runtime state and personal configuration
+node_modules/
+.pnpm-store/
+.dsh/
+.codex/
+.env
+.env.*
+!.env.example
+.npmrc
+.credentials*
+logs/
+*.log
+*.pem
+*.key
+*.pfx
+*.sqlite*
+*.db
+_agent-backups/
+*.bak
+*.tmp
+
+# Keep generated client.js and the artwork in source installs
+*.tgz
+*.tar.gz
+*.zip
+dist/
+coverage/
+.DS_Store
+Thumbs.db
+
