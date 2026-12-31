@@ -19,6 +19,18 @@ export function createSessionLine(require) {
   [data-dx-line] .dx-tokens{order:-2}
   [data-dx-line] .dx-amount{order:1}
   [data-dx-line] .dx-hit-rate{order:2}
+  /* 0.2 combines speed, tokens and hit rate into two clickable pills. Keep
+     their native breakdowns and only add a price when the meter is present. */
+  [data-dx-legacy-dock]{
+    flex-wrap:wrap;gap:2px 12px;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);
+    font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary,#747982)
+  }
+  [data-dx-legacy-dock]:has([data-composer-stats]) [data-dx-line] :is(.dx-speed,.dx-tokens,.dx-hit-rate),
+  [data-dx-legacy-dock] [data-dx-line] .dx-amount,
+  [data-dx-legacy-dock] .cm-dp-status,[data-dx-legacy-dock] .cm-dp .cm-dl{display:none}
+  [data-dx-legacy-dock] .cm-dp:has(.cm-dl)::after{content:var(--dx-price)}
+  [data-dx-legacy-dock] [data-composer-stats]{flex-wrap:wrap;justify-content:center;row-gap:0}
+  [data-dx-legacy-dock] [data-composer-stats] [class$="_pill"]{color:inherit;font-size:inherit}
   [data-composer-dock]:has([data-dx-line]) [data-composer-stat="activity"]{order:-3}
   [data-composer-dock]:has([data-dx-line]) [data-composer-stat="usage"]{order:-2}
   [data-composer-dock]:has([data-dx-line]) .cm-dp{order:1}
@@ -38,19 +50,24 @@ export function createSessionLine(require) {
   [data-composer-dock]:has([data-dx-line]) .cm-dp:has(.cm-dl)::after{content:var(--dx-price,"API 等值 —")}
   [data-dx-context-slot]{display:none}
   @supports (anchor-scope:--dx-window) and (top:anchor(center)) {
+    :has(>[data-composer-card] [data-dx-context-slot]):has(>[data-dx-legacy-dock] > [data-dx-legacy-meter]),
     :has(>[data-composer-card] [data-dx-context-slot]):has(>[data-composer-dock] > span[style*="--dsh-context-"]){
       anchor-scope:--dx-window;position:relative
     }
+    :has(>[data-dx-legacy-dock] > [data-dx-legacy-meter]) > [data-composer-card] [data-dx-context-slot],
     :has(>[data-composer-dock] > span[style*="--dsh-context-"]) > [data-composer-card] [data-dx-context-slot]{
       display:inline-block;anchor-name:--dx-window;flex:none;width:20px;height:24px;margin-right:-6px
     }
+    :has(>[data-composer-card] [data-dx-context-slot]) > [data-dx-legacy-dock] > [data-dx-legacy-meter],
     :has(>[data-composer-card] [data-dx-context-slot]) > [data-composer-dock] > span[style*="--dsh-context-"]{
       position:absolute;position-anchor:--dx-window;left:anchor(center);top:anchor(center);
       transform:translate(-50%,-50%);z-index:2;display:inline-flex
     }
+    [data-dx-legacy-meter] button[aria-haspopup="dialog"],
     :has(>[data-composer-card] [data-dx-context-slot]) > [data-composer-dock] > span[style*="--dsh-context-"] button{
       padding:4px;display:grid;place-items:center;border-radius:50%;width:24px;height:24px
     }
+    [data-dx-legacy-meter] button[aria-haspopup="dialog"] >span,
     :has(>[data-composer-card] [data-dx-context-slot]) > [data-composer-dock] > span[style*="--dsh-context-"] button >span{display:none}
     :has(>[data-composer-card] [data-dx-context-slot]) > [data-composer-dock] > span[style*="--dsh-context-"] button >svg{width:16px;height:16px}
     :has(>[data-composer-card] [data-dx-context-slot]) > [data-composer-dock] > span[style*="--dsh-context-"] circle{stroke-width:1.65}
@@ -110,10 +127,20 @@ export function createSessionLine(require) {
       }
     },[speed,amount])
     useLayoutEffect(()=>{
-      const dock=ref.current?.closest('[data-composer-dock]')
+      const modern=ref.current?.closest('[data-composer-dock]')
+      const dock=modern||ref.current?.closest('[class$="_dock"]')
       if(!dock)return
-      let previous
+      if(!modern)dock.setAttribute('data-dx-legacy-dock','')
+      let previous,meter
       const update=()=>{
+        if(!modern){
+          const node=dock.querySelector(':scope > span[class$="_root"]:has(button[aria-haspopup="dialog"] > svg[viewBox="0 0 14 14"])')
+          if(node!==meter){
+            meter?.removeAttribute('data-dx-legacy-meter')
+            meter=node
+            meter?.setAttribute('data-dx-legacy-meter','')
+          }
+        }
         const next=equivalent(dock.querySelector('.cm-dp .cm-dl')?.textContent)
         if(next===previous)return
         previous=next
@@ -122,7 +149,12 @@ export function createSessionLine(require) {
       update()
       const observer=new MutationObserver(update)
       observer.observe(dock,{childList:true,characterData:true,subtree:true})
-      return()=>{observer.disconnect();dock.style.removeProperty('--dx-price')}
+      return()=>{
+        observer.disconnect()
+        dock.style.removeProperty('--dx-price')
+        meter?.removeAttribute('data-dx-legacy-meter')
+        if(!modern)dock.removeAttribute('data-dx-legacy-dock')
+      }
     },[])
     return h('span',{'data-dx-line':'',ref},
       h('span',{className:'dx-speed',title:'当前会话的输出速度'},speed),

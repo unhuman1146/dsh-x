@@ -5,7 +5,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import test from 'node:test'
 import { PersistentController, ROUTE } from '../controller.js'
-import { apply } from '../index.js'
+import { apply, createLegacyTeams } from '../index.js'
 
 function fixture(t) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'dx-turn-'))
@@ -68,6 +68,41 @@ function fixture(t) {
   }
   return {ctrl,host,tools,agent,inbox,claim,cmd,begin,stop,execute,rest,update,http,event,close,listeners,notices,sent,read:()=>read('s'),guide:()=>section.text({agent})}
 }
+
+test('0.2 Ultra requires the live team lead and a visible spawn tool, without enabling persistence',async t=>{
+  const f=fixture(t)
+  const nativeGet=f.agent.ctx.get
+  const teams={tryMembership:()=>({role:'lead'})}
+  const spawn={get:(name,owner)=>name==='spawn_teammate'&&owner===f.agent?{}:undefined}
+  assert.equal((await f.http({action:'ultra-on'})).code,400)
+  f.agent.ctx.get=name=>name==='agentTeams'?teams:name==='tools'?spawn:nativeGet(name)
+  assert.equal((await f.http()).data.legacyTeam.enabled,false)
+  assert.equal((await f.http({action:'ultra-on'},{'sec-fetch-site':'cross-site'})).code,403)
+  assert.equal((await f.http({action:'ultra-on',sessionId:'missing'})).code,400)
+  assert.equal((await f.http({action:'ultra-on'})).data.legacyTeam.enabled,true)
+  assert.equal((await f.http()).data.state,null)
+  assert.equal((await f.http({action:'ultra-off'})).data.legacyTeam.enabled,false)
+  await f.http({action:'ultra-on'})
+  f.listeners.get('agent/disposed')({agent:f.agent})
+  assert.equal((await f.http()).data.legacyTeam.enabled,false)
+  teams.tryMembership=()=>({role:'teammate'})
+  assert.equal((await f.http({action:'ultra-on'})).code,400)
+  teams.tryMembership=()=>({role:'lead'})
+  teams.isEnabled=()=>true
+  assert.equal((await f.http()).data.legacyTeam,undefined)
+  assert.equal((await f.http({action:'ultra-on'})).code,400)
+})
+
+test('legacy Ultra never crosses agent instances sharing a session id',()=>{
+  const api=createLegacyTeams()
+  const agent={session:{id:'s',header:{}},ctx:{get:key=>key==='agentTeams'?
+    {tryMembership:()=>({role:'lead'})}:{get:()=>({})}}}
+  api.set(agent,true)
+  assert.equal(api.status(agent).enabled,true)
+  assert.equal(api.status({...agent}).enabled,false)
+  agent.session.header.delegationDepth=1
+  assert.equal(api.status(agent),undefined)
+})
 
 test('disabled by default, tools scoped to session, no implicit goal or task timer', async t=>{
   const f=fixture(t)

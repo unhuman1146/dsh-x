@@ -75,7 +75,32 @@ function registerTools(controller, agent, disposers) {
   }, ['reason', 'wake_on'], (args, exec) => controller.rest(agent, args, exec))
 }
 
-export function apply(ctx) {
+// 0.2 installs Team tools on the lead unconditionally. The preference is
+// scoped to that live agent, never to an id that may be reused after unload.
+export function createLegacyTeams() {
+  const active = new WeakSet()
+  function available(agent) {
+    try {
+      const header = agent?.session?.header
+      if (!header || header.delegationDepth > 0 || header.origin === 'subagent') return false
+      const teams = agent.ctx.get('agentTeams')
+      return !!(teams && typeof teams.isEnabled !== 'function' &&
+        teams.tryMembership?.(agent)?.role === 'lead' &&
+        agent.ctx.get('tools')?.get?.('spawn_teammate', agent))
+    } catch { return false }
+  }
+  return {
+    status(agent) { return available(agent) ? { enabled: active.has(agent) } : undefined },
+    set(agent, enabled) {
+      if (!available(agent)) throw new Error('当前主会话没有可用的旧版团队工具。')
+      if (enabled) active.add(agent)
+      else active.delete(agent)
+    },
+    clear(agent) { active.delete(agent) },
+  }
+}
+
+export function apply(ctx, legacyTeams = createLegacyTeams()) {
   let active
   ctx.inject(['agents', 'sessionController', 'systemPrompt', 'tools', 'commands', 'webServer', 'connection'], host => {
     const controller = new PersistentController(host, (agent, disposers) => registerTools(controller, agent, disposers))
@@ -90,6 +115,7 @@ export function apply(ctx) {
     listen('agent/turn-stopping', event => controller.stopping(event))
     listen('session/event', (session, event) => controller.event(session, event))
     listen('agent/disposed', ({ agent }) => {
+      legacyTeams.clear(agent)
       if (controller.modeFor(agent)) controller.stop(agent.session.id)
     })
 
@@ -108,6 +134,9 @@ export function apply(ctx) {
     })
 
 
+    function status(id) {
+      return { ok: true, ...controller.status(id), legacyTeam: legacyTeams.status(host.agents.get(id)) }
+    }
     async function handler(req, res, peer) {
       try {
         if (!admitted(host, req, peer)) return sendJson(res, 403, { ok: false, error: '请在本机 DSH 界面使用持续模式。' })
@@ -116,7 +145,7 @@ export function apply(ctx) {
         if (route === '/status' && req.method === 'GET') {
           const sessionId = url.searchParams.get('session') || ''
           if (!sessionId) return sendJson(res, 400, { ok: false, error: '缺少会话编号。' })
-          return sendJson(res, 200, { ok: true, ...controller.status(sessionId) })
+          return sendJson(res, 200, status(sessionId))
         }
         if (route === '/action' && req.method === 'POST') {
           const data = await readJson(req)
@@ -126,10 +155,12 @@ export function apply(ctx) {
             if ('durationMs' in data) throw new Error('持续模式已更新，请重新加载窗口。')
             const agent = host.agents.get(sessionId) || (await host.sessionController.resolveAgent(sessionId))?.agent
             controller.enable(agent)
+          } else if (data.action === 'ultra-on' || data.action === 'ultra-off') {
+            legacyTeams.set(host.agents.get(sessionId), data.action === 'ultra-on')
           } else if (data.action === 'stop') controller.stop(sessionId)
           else if (data.action === 'wake') controller.wake(sessionId)
           else throw new Error('未知操作。')
-          return sendJson(res, 200, { ok: true, ...controller.status(sessionId) })
+          return sendJson(res, 200, status(sessionId))
         }
         return sendJson(res, 404, { ok: false, error: '没有这个操作。' })
       } catch (error) {

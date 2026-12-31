@@ -3,16 +3,19 @@ import test from 'node:test'
 import vm from 'node:vm'
 import {createSessionLine} from '../client.js'
 
-function dashboard(usage,stats){
+function dashboard(usage,stats,legacy=false){
   let content,observer
   const fields=new Map(),slots=new Map(),cleanups=[]
+  const flags=new Set()
+  const attrs={setAttribute:k=>flags.add(k),removeAttribute:k=>flags.delete(k)}
   const dock={
+    ...attrs,
     style:{setProperty:(k,v)=>fields.set(k,JSON.parse(v)),removeProperty:k=>fields.delete(k)},
-    querySelector:()=>({textContent:content}),
+    querySelector:key=>key.includes('svg')?attrs:{textContent:content},
   }
   const react={
     createElement:(type,props,...children)=>({type,props,children}),
-    useRef:()=>({current:{closest:()=>dock}}),
+    useRef:()=>({current:{closest:selector=>legacy&&selector==='[data-composer-dock]'?null:dock}}),
     useLayoutEffect:f=>cleanups.push(f()),
   }
   const factory=vm.runInNewContext('('+createSessionLine.toString()+')',{
@@ -22,8 +25,19 @@ function dashboard(usage,stats){
   assert.ok(slots.has('conversation.input.right'))
   const entry=slots.get('conversation.composer.dock')({sessionId:'s',useProjection:k=>k==='tokenUsage'?usage:stats})
   const tree=entry.type(entry.props)
-  return {fields,tree,update(text){content=text;observer();return fields.get('--dx-price')},close:()=>cleanups.forEach(f=>f())}
+  return {fields,flags,tree,update(text){content=text;observer();return fields.get('--dx-price')},close:()=>cleanups.forEach(f=>f?.())}
 }
+test('0.2 marks only its own dock and context meter, then cleans up both on reload',()=>{
+  const d=dashboard(null,null,true)
+  assert.deepEqual([...d.flags],['data-dx-legacy-dock','data-dx-legacy-meter'])
+  assert.equal(d.update('本会话 ¥1.25'),'API 等值 ¥1.25')
+  d.close()
+  assert.equal(d.flags.size,0)
+  assert.equal(d.fields.size,0)
+  const native=dashboard(null,null)
+  assert.equal(native.flags.size,0)
+  native.close()
+})
 test('session stats count all prompt buckets once and use the same cache denominator',()=>{
   const d=dashboard({uncachedInputTokens:25,cacheReadTokens:150,cacheWriteTokens:25,outputTokens:1200,reasoningTokens:60},
     {decodeTokens:158,decodeMs:2000})

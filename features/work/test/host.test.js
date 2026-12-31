@@ -2,6 +2,26 @@ import assert from 'node:assert/strict'
 import {Readable} from 'node:stream'
 import test from 'node:test'
 import {mountWork,ROUTE} from '../index.js'
+import {createLegacyTeams} from '../../persistent/index.js'
+
+test('0.2 Ultra guides only the opted-in lead using the actual legacy tool',()=>{
+  const sections=[]
+  const team={tryMembership:()=>({role:'lead'})}
+  const host={
+    effect:()=>{},inject:(deps,fn)=>{if(deps.every(k=>k in host))fn(host)},
+    systemPrompt:{section:s=>sections.push(s)},agentTeams:team,
+  }
+  const mode=createLegacyTeams()
+  mountWork(host,null,mode)
+  const guide=sections.find(s=>s.name==='dsh-x:ultra-team').text
+  const agent={session:{id:'s',header:{}},ctx:{get:key=>key==='agentTeams'?team:{get:()=>({})}}}
+  assert.equal(guide({agent}),'')
+  mode.set(agent,true)
+  assert.match(guide({agent}),/spawn_teammate/)
+  assert.equal(guide({agent:{...agent}}),'')
+  mode.set(agent,false)
+  assert.equal(guide({agent}),'')
+})
 
 test('Ultra delegates by preference only for an enabled team lead',()=>{
   const sections=[]

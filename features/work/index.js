@@ -16,7 +16,7 @@ function admitted(host,req,peer){
 }
 function json(res,code,data){res.writeHead(code,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data))}
 
-export function mountWork(ctx, persistentState){
+export function mountWork(ctx, persistentState, legacyTeams){
   const listeners=new Set()
   const emit=(session,lane,step)=>{for(const listener of listeners){try{listener(session,lane,step)}catch{}}}
   const progress=new ProgressTracker((id,step)=>emit(id,'session',step))
@@ -36,8 +36,10 @@ export function mountWork(ctx, persistentState){
     text:({agent})=>{
       const header=agent?.session?.header
       if(!agent?.session?.id||header?.origin==='subagent'||header?.delegationDepth>0)return ''
-      try{if(!host.agentTeams.isEnabled(agent))return ''}catch{return ''}
-      return 'Ultra 团队协作已开启。作为主代理，在任务有独立的并行工作且用户允许协作时，默认尽量使用 2 个子代理辅助。优先复用合适的现有成员，否则按需用 subagent 工具创建，分别下达明确任务，避免重复劳动和交叉写入。在共享任务板记录分工，主代理同步推进核心工作，整合并核验结果后交付。简单或必须串行的任务由主代理直接完成。遵守用户对代理、权限和费用的限制，工具不可用时自行完成，不虚报已派人。'
+      const legacy=typeof host.agentTeams.isEnabled!=='function'
+      try{if(!(legacy?legacyTeams?.status(agent)?.enabled:host.agentTeams.isEnabled(agent)))return ''}catch{return ''}
+      const tool=legacy?'spawn_teammate':'subagent'
+      return 'Ultra 团队协作已开启。作为主代理，在任务有独立的并行工作且用户允许协作时，默认尽量使用 2 个子代理辅助。优先复用合适的现有成员，否则按需用 '+tool+' 工具创建，分别下达明确任务，避免重复劳动和交叉写入。在共享任务板记录分工，主代理同步推进核心工作，整合并核验结果后交付。简单或必须串行的任务由主代理直接完成。遵守用户对代理、权限和费用的限制，工具不可用时自行完成，不虚报已派人。'
     }
   }))
   ctx.inject(['webServer','connection'],host=>{

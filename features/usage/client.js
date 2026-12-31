@@ -349,7 +349,7 @@ export function createUsage(require, profilePage) {
       return {name:'本地用户',photo:'',handle:'local'}
     }
     function Face({name,photo}) {
-      if(!photo&&(!name.trim()||name==='本地用户'||name==='已登录')){
+      if(!photo&&(!name.trim()||name==='本地用户'||/^(已登录|Signed in to)(\s*DeepSeek)?$/i.test(name))){
         return h('svg',{className:'dx-face',viewBox:'0 0 24 24',fill:'currentColor','aria-hidden':true},
           h('circle',{cx:12,cy:9,r:4}),h('path',{d:'M3 22a9 8 0 0 1 18 0v3H3Z'}))
       }
@@ -419,15 +419,16 @@ export function createUsage(require, profilePage) {
         if(!area||!portal)return
         let last
         const locate=()=>{
-          const row=area.querySelector('[class$="_settingsArea"] [class*="_triggerRow"]')
+          const modernRow=area.querySelector('[class$="_settingsArea"] [class*="_triggerRow"]')
+          const row=modernRow||area.querySelector('[class$="_settingsArea"]')
           const button=row?.querySelector('button[data-signed-out][aria-haspopup="menu"]')
-          if(!row){if(last)setFooter(null);last=null;return}
+          if(!button){if(last)setFooter(null);last=null;return}
           const local=button?.getAttribute('data-signed-out')==='true'
           const name=local?'':button?.querySelector('[class$="_label"]')?.textContent.trim()
           const photo=local?'':button?.querySelector('[class$="_avatar"] img')?.getAttribute('src')
           const expanded=button?.getAttribute('aria-expanded')==='true'
           if(last&&last.row===row&&last.button===button&&last.local===local&&last.name===name&&last.photo===photo&&last.expanded===expanded)return
-          last={row,button,local,name,photo,expanded}
+          last={row,button,local,name,photo,expanded,hasRow:!!modernRow}
           setFooter(last)
         }
         locate()
@@ -439,15 +440,23 @@ export function createUsage(require, profilePage) {
       return footer
     }
 
-    // Bind only to the menu bearing this trigger's unique CSS anchor. Keep
-    // native keyboard navigation, account notices and sign-out confirmation.
+    // 0.2 portals use fixed coordinates and hashed CSS names. Match only the
+    // settings menu above this expanded button, including after a hot reload.
+    function legacyAccountMenu(doc,button){
+      if(button.getAttribute('aria-expanded')!=='true')return
+      const trigger=button.getBoundingClientRect()
+      for(const popup of doc.body.querySelectorAll(':scope > [role="menu"][data-menu-material]')){
+        if(!popup.contains(doc.activeElement)&&!popup.querySelector('button[role="menuitem"][aria-keyshortcuts]'))continue
+        const box=popup.getBoundingClientRect()
+        if(box.left<trigger.right&&box.right>trigger.left&&Math.abs(box.bottom-trigger.top)<=16)return popup
+      }
+    }
     function useAccountMenu(footer){
       const [mount,setMount]=React.useState(null)
       React.useLayoutEffect(()=>{
         if(!footer?.expanded)return
         const {button,row}=footer,doc=button.ownerDocument
         const anchor=button.closest('[style*="anchor-name"]')?.style.anchorName
-        if(!anchor)return
         let menu,holder,resize
         const cleanup=()=>{
           resize?.disconnect()
@@ -460,8 +469,10 @@ export function createUsage(require, profilePage) {
         const locate=()=>{
           if(holder?.isConnected)return
           if(holder)cleanup()
-          const popup=Array.from(doc.querySelectorAll('[role="menu"][style*="position-anchor"]')).find(el=>el.style.positionAnchor===anchor)
-          const viewport=popup?.querySelector('[class$="_viewport"][role="presentation"]')
+          const popup=anchor?Array.from(doc.querySelectorAll('[role="menu"][style*="position-anchor"]')).find(el=>el.style.positionAnchor===anchor)
+            :legacyAccountMenu(doc,button)
+          const viewport=popup?.querySelector(!anchor?
+            ':scope > [role="presentation"]:has(button[role="menuitem"])':'[class$="_viewport"][role="presentation"]')
           if(!viewport)return
           menu=popup
           menu.setAttribute('data-dx-account-menu','')
@@ -476,7 +487,13 @@ export function createUsage(require, profilePage) {
         locate()
         const observer=new MutationObserver(locate)
         observer.observe(doc.body,{childList:true})
-        return()=>{observer.disconnect();cleanup()}
+        const frame=!anchor?requestAnimationFrame(locate):null
+        if(!anchor)doc.addEventListener('focusin',locate)
+        return()=>{
+          if(frame!==null)cancelAnimationFrame(frame)
+          doc.removeEventListener('focusin',locate)
+          observer.disconnect();cleanup()
+        }
       },[footer?.button,footer?.row,footer?.expanded])
       return mount
     }
@@ -546,7 +563,7 @@ export function createUsage(require, profilePage) {
           windows.map(m=>h("div",{key:m.id},h("span",null,names[m.id]),h("span",null,percent(m)))),
           go&&error?h("small",null,"暂未刷新，显示上次读取值"):null)):null
       return h(React.Fragment,null,h("span",{ref:marker,hidden:true,"data-dx-quota-mount":""}),
-        h("style",null,ringCSS),footer&&wide!==false?portal(rings,footer.row):rings,
+        h("style",null,ringCSS),footer?.hasRow&&wide!==false?portal(rings,footer.row):rings,
         footer?.button?h(AccountPanel,{footer,wide,plan:windows.length?provider:null}):null)
     }
 

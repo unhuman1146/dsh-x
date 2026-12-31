@@ -6,6 +6,81 @@ export function createPersistent(require) {
   // Only condense a recognized DSH model/effort pair. Keep both native rows in
   // the tree so DSH still owns model selection, navigation and focus restoration.
   const useLayout=React.useLayoutEffect||useEffect
+  let portal
+  try{portal=require('react-dom').createPortal}catch{}
+
+  // DSH 0.2 has a single model slot with no menu extension points. Reuse its
+  // own button and directory, only inside the same composer's right-hand row.
+  function LegacyModelMenu({marker,nativeMenu,models,sessionId,...props}){
+    const [trigger,setTrigger]=useState(null)
+    const popup=useRef(null),bypass=useRef(false)
+    useLayout(()=>{
+      const row=marker.current?.closest('[class$="_standardControls"]')
+      if(!portal||!row||!sessionId||nativeMenu.current)return
+      function activate(event){
+        const button=event.target?.closest?.('button[aria-haspopup="menu"]')
+        if(!button||button.disabled||event.defaultPrevented||bypass.current||nativeMenu.current||
+          !button.querySelector('[class$="_triggerLabel"]')||!row.contains(button))return
+        if(button===trigger){
+          event.preventDefault();event.stopPropagation();setTrigger(null);return
+        }
+        if(button.getAttribute('aria-expanded')==='true'||event.shiftKey)return
+        let directory
+        try{directory=models.directoryFor(sessionId)}catch{return}
+        if(!directory?.store?.getSnapshot()?.current||typeof directory.select!=='function')return
+        event.preventDefault();event.stopPropagation()
+        setTrigger(button)
+        directory.load?.()?.catch(()=>{})
+      }
+      row.addEventListener('click',activate,true)
+      return()=>row.removeEventListener('click',activate,true)
+    },[sessionId,trigger,models,marker,nativeMenu])
+    function dismiss(){
+      setTrigger(null)
+      trigger?.focus({preventScroll:true})
+    }
+    useLayout(()=>{
+      if(!trigger)return
+      const el=popup.current,doc=trigger.ownerDocument
+      const place=()=>{
+        const box=trigger.getBoundingClientRect()
+        if(!trigger.isConnected||trigger.disabled||!box.width){setTrigger(null);return}
+        el.style.left=Math.max(12,Math.min(box.right-el.offsetWidth,window.innerWidth-el.offsetWidth-12))+'px'
+        el.style.top=Math.max(12,Math.min(box.top-8-el.offsetHeight,window.innerHeight-el.offsetHeight-12))+'px'
+      }
+      const outside=e=>{
+        if(!trigger.contains(e.target)&&!el.contains(e.target))setTrigger(null)
+      }
+      const resize=new ResizeObserver(place)
+      resize.observe(trigger);resize.observe(el)
+      const lock=new MutationObserver(place)
+      lock.observe(trigger,{attributes:true,attributeFilter:['disabled']})
+      trigger.setAttribute('aria-expanded','true')
+      place()
+      el.focus({preventScroll:true})
+      doc.addEventListener('pointerdown',outside,true)
+      doc.addEventListener('focusin',outside,true)
+      window.addEventListener('resize',place)
+      window.addEventListener('scroll',place,true)
+      return()=>{
+        resize.disconnect();lock.disconnect()
+        trigger.setAttribute('aria-expanded','false')
+        doc.removeEventListener('pointerdown',outside,true)
+        doc.removeEventListener('focusin',outside,true)
+        window.removeEventListener('resize',place)
+        window.removeEventListener('scroll',place,true)
+      }
+    },[trigger])
+    if(!trigger)return null
+    const openNative=()=>{
+      dismiss()
+      bypass.current=true
+      try{trigger.click()}finally{bypass.current=false}
+    }
+    return portal(h('div',{ref:popup,className:'dx-legacy-menu',role:'dialog',tabIndex:-1,'aria-label':'模型与推理等级',
+      onKeyDown:e=>{if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.stopPropagation();e.preventDefault();dismiss()}}},
+      h(ReasoningPane,{...props,models,sessionId,legacy:true,openModel:openNative,dismiss})),trigger.ownerDocument.body)
+  }
   function ModelMenuBridge({openPane,openers,paneTitle,models,tm,...props}){
     const markerRef=useRef(null)
     const [fallback,setFallback]=useState(false)
@@ -63,7 +138,7 @@ export function createPersistent(require) {
   }
   // Keep the effect on this composer while the model menu is closed. Read
   // the same directory as the lightning button when the active model changes.
-  function RgbEdge({models,sessionId}){
+  function RgbEdge({models,sessionId,...props}){
     const ref=useRef(null)
     useLayout(()=>{
       const card=ref.current?.closest('[data-composer-card]')
@@ -84,7 +159,8 @@ export function createPersistent(require) {
       update()
       return()=>{edgeListeners.delete(update);unsubscribe?.();card.removeAttribute('data-dx-rgb')}
     },[models,sessionId])
-    return h('span',{ref,hidden:true,'aria-hidden':true})
+    return h(React.Fragment,null,h('span',{ref,hidden:true,'aria-hidden':true}),
+      h(LegacyModelMenu,{...props,marker:ref,models,sessionId,key:sessionId}))
   }
   const edgeCss=`
     @property --dx-edge-angle{syntax:"<angle>";inherits:false;initial-value:0deg}
@@ -347,6 +423,9 @@ export function createPersistent(require) {
 
 
   const styles=`
+  .dx-legacy-menu{position:fixed;z-index:1000;width:min(256px,100vw - 24px);max-height:calc(100dvh - 24px);
+    background:var(--dx-solid,var(--dsw-alias-bg-layer-2,Canvas));border-radius:16px;outline:none;
+    box-shadow:0 0 0 1px #8080802e,0 9px 21px #0000001a,0 2px 6px #00000008;overflow:auto}
   [data-model-menu]:has([data-dshx-inline]){width:min(256px,100vw - 24px);padding:0;border-radius:16px;box-sizing:border-box;box-shadow:0 0 0 1px #8080802e,0 9px 21px #0000001a,0 2px 6px #00000008}
   [data-model-menu]:has([data-dshx-inline]) button[data-dshx-native-row]:not(:focus){display:none}
   [data-dshx-inline] .dx-pane{order:-1}
@@ -534,7 +613,7 @@ export function createPersistent(require) {
         h('path',{d:'M12 12C10 9.1 8.4 7.5 6.5 7.5a4.5 4.5 0 0 0 0 9c4.3 0 6.7-9 11-9a4.5 4.5 0 0 1 0 9c-1.9 0-3.5-1.6-5.5-4.5Z',stroke:'currentColor',strokeWidth:2.4,strokeLinecap:'round',strokeLinejoin:'round'})))
   }
 
-  function ReasoningPane({locked=false,sessionId,models,tm,openModel,dismiss,teams,useProjection,useSession,reportFailure=()=>{}}){
+  function ReasoningPane({locked=false,sessionId,models,tm,openModel,dismiss,teams,useProjection,useSession,legacy=false,reportFailure=()=>{}}){
     const {data,error,pending:changing,run}=usePersistent(sessionId)
     const [directory]=useState(()=>{try{return models.directoryFor(sessionId)}catch{return null}})
     const [snap,setSnap]=useState(()=>directory?.store.getSnapshot())
@@ -554,10 +633,11 @@ export function createPersistent(require) {
     const [writing,setWriting]=useState(false)
     const [confirm,setConfirm]=useState(null)
     const [issue,setIssue]=useState('')
-    const team=useProjection?.('agentTeam')
+    const projection=useProjection?.('agentTeam')
+    const team=legacy?data?.legacyTeam:projection
     const lastUsed=useProjection?.('modelSelection')?.lastUsed
     const child=useSession?.(s=>!!s.subagent)||false
-    const teamAvailable=!!(sessionId&&team&&teams?.current&&!child)
+    const teamAvailable=!!(sessionId&&team&&!child&&(legacy?!data.offline:teams?.current))
     const ultra=teamAvailable&&team.enabled===true
     const identity=JSON.stringify([sessionId,current?.provider,current?.model])
     const choices=[]
@@ -594,6 +674,11 @@ export function createPersistent(require) {
       if(!result?.ok)throw result?.error||new Error('无法确认模型设置。')
     }
     async function teamSelect(enabled){
+      if(legacy){
+        const reply=await run(enabled?'ultra-on':'ultra-off')
+        if(reply?.legacyTeam?.enabled!==enabled)throw new Error('无法确认当前会话的 Ultra 设置。')
+        return
+      }
       const reply=await teams.current.setEnabled(sessionId,enabled)
       if(!reply?.ok)throw reply?.error||new Error('无法确认团队协作设置。')
     }
@@ -653,11 +738,15 @@ export function createPersistent(require) {
 
 
     const pane=useRef(null)
-    const wasPicker=useRef(false)
+    const wasPicker=useRef(false),wasConfirming=useRef(false)
     useLayout(()=>{
       if(wasPicker.current&&!picker)pane.current?.querySelector('.dx-model')?.focus({preventScroll:true})
+      if(legacy&&wasConfirming.current&&!confirm){
+        pane.current?.querySelector('input[type="range"]:enabled')?.focus({preventScroll:true})
+      }
       wasPicker.current=picker
-    },[picker])
+      wasConfirming.current=!!confirm
+    },[picker,confirm,legacy])
     const [warning,setWarning]=useState(false)
     const on=!!data?.state?.enabled
     const phase=data?.state?.phase||'off'
@@ -740,7 +829,7 @@ export function createPersistent(require) {
         bolt,expanded:picker,inline:!!openModel,fixed:on,busy:writing||!!confirm||changing||locked||!!pending||snap?.status==='selecting'||!!sessionId&&!data,select,warning:warning&&on,toggle,
       }),
       picker?h(ModelList,{snap,select:chooseModel,locked:locked||!!pending||writing||changing,openNative:openModel,close:foldPicker}):null,
-      confirm?h('div',{className:'dx-question'},'退出 Ultra 会关闭当前会话的团队协作，可能影响进行中的任务和缓存复用。',
+      confirm?h('div',{className:'dx-question'},legacy?'退出 Ultra 将停止优先分工，已派出的团队任务会继续执行。':'退出 Ultra 会关闭当前会话的团队协作，可能影响进行中的任务和缓存复用。',
         h('div',null,h('button',{type:'button',onClick:()=>setConfirm(null)},'取消'),
         h('button',{type:'button',onClick:()=>void select(confirm,true)},'退出 Ultra'))):null,
       issue?h('div',{role:'alert'},issue):null,
@@ -755,6 +844,7 @@ export function createPersistent(require) {
     ctx.inject(['modelDirectories','slots','locale'],scope=>{
       const models=scope.modelDirectories
       const teams={current:null}
+      const nativeMenu={current:false}
       scope.inject?.(['remote','remote:agentTeams'],api=>{
         const service=api.remote.agentTeams
         teams.current=service
@@ -799,10 +889,14 @@ export function createPersistent(require) {
       },'dsh-x: RGB composer border')
       scope.slots.inject('conversation.input.right',()=>scope.slots.register({
         name:'conversation.input.right',id:'dshx-rgb-edge',order:999,
-      },props=>h(RgbEdge,{models,sessionId:props.sessionId})))
-      scope.slots.inject('conversation.input.model.options',()=>scope.slots.register({
-        name:'conversation.input.model.options',id:'dshx-reasoning-bridge',order:10,
-      },props=>h(ModelMenuBridge,{...props,openers:menuOpeners,paneTitle,models,tm,teams})))
+      },props=>h(RgbEdge,{...props,models,nativeMenu,tm,teams})))
+      scope.slots.inject('conversation.input.model.options',()=>{
+        const remove=scope.slots.register({
+          name:'conversation.input.model.options',id:'dshx-reasoning-bridge',order:10,
+        },props=>h(ModelMenuBridge,{...props,openers:menuOpeners,paneTitle,models,tm,teams}))
+        nativeMenu.current=true
+        return()=>{nativeMenu.current=false;remove?.()}
+      })
       scope.slots.inject('conversation.input.model.pane',()=>scope.slots.register({
         name:'conversation.input.model.pane',key:PANE_KEY,
       },props=>h(ReasoningPane,{...props,key:props.sessionId,models,tm,teams})))

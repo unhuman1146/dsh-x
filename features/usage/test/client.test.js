@@ -86,6 +86,46 @@ test('the account footer stays independent of navigation overflow and quota avai
   assert.equal(disconnected, true)
 })
 
+test('0.2 uses the expanded account portal even with a trigger row and a hashed viewport class',()=>{
+  let render,footer,layout,holder,cleanup=false
+  const menu={parentElement:null,contains:()=>false,
+    getBoundingClientRect:()=>({left:12,right:170,bottom:496}),
+    querySelector:selector=>selector.includes('aria-keyshortcuts')?{}:
+      selector.includes('[role="presentation"]')&&!selector.includes('_viewport')?{prepend:n=>{holder=n}}:null,
+    setAttribute(){},removeAttribute(){},style:{setProperty(){},removeProperty(){}},
+  }
+  const unrelated={...menu,getBoundingClientRect:()=>({left:500,right:720,bottom:496}),setAttribute(){assert.fail('wrong menu')}}
+  const doc={
+    body:{querySelectorAll:()=>[unrelated,menu]},addEventListener(){},removeEventListener(){},
+    createElement:()=>({setAttribute(){},remove(){cleanup=true}}),
+  }
+  const button={
+    ownerDocument:doc,closest:()=>null,getAttribute:key=>key==='aria-expanded'?'true':'false',
+    getBoundingClientRect:()=>({left:12,right:190,top:500}),querySelector:()=>null,
+  }
+  const row={querySelector:()=>button,clientWidth:250}
+  const marker={closest:()=>({querySelector:()=>row})}
+  const react={...fakeReact(),useRef:()=>({current:marker}),
+    useLayoutEffect:fn=>{layout??=fn},
+    useState:init=>[init===null?footer:init,value=>{if(value?.row)footer=value}]}
+  const factory=vm.runInNewContext('('+createUsage.toString()+')',{
+    MutationObserver:class{observe(){} disconnect(){}},
+    requestAnimationFrame:()=>1,cancelAnimationFrame(){},
+  })
+  const feature=factory(k=>k==='react'?react:{createPortal:value=>value})
+  render=harness(feature).registrations.find(x=>x.meta.id==='dshx-quota-rings').component
+  render({wide:true})
+  const stop=layout()
+  assert.equal(footer.button,button)
+  const panel=render({wide:true}).children[3]
+  layout=null
+  panel.type(panel.props)
+  const unmount=layout()
+  assert.ok(holder)
+  unmount();stop()
+  assert.ok(cleanup)
+})
+
 function harness(feature) {
   const localeNamespaces = new Map()
   const registrations = []

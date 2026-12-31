@@ -12,14 +12,64 @@ function fakeReact() {
   }
 }
 
-function loadFeature(react = fakeReact(), globals = {}) {
+function loadFeature(react = fakeReact(), globals = {}, dom) {
   const factory = vm.runInNewContext('(' + createPersistent.toString() + ')', { console, ...globals })
   assert.equal(typeof factory, 'function')
   return factory((name) => {
     if (name === 'react') return react
+    if (name === 'react-dom' && dom) return dom
     throw new Error(`unexpected module: ${name}`)
   })
 }
+
+test('0.2 bridges only an unlocked session model trigger and yields to the modern menu slot', () => {
+  let render, installModern, listener, opened, loads=0
+  const effects=[]
+  const react={...fakeReact(),useLayoutEffect:f=>effects.push(f),
+    useState:initial=>[initial,value=>{opened=value}]}
+  const feature=loadFeature(react,{}, {createPortal(){}})
+  const row={
+    addEventListener(name,fn){assert.equal(name,'click');listener=fn},
+    removeEventListener(name,fn){assert.equal(fn,listener);listener=null},
+    contains:()=>true,
+  }
+  const directory={store:{getSnapshot:()=>({current:{model:'m'}})},select(){},async load(){loads++}}
+  const scope={
+    modelDirectories:{directoryFor:id=>{assert.equal(id,'s');return directory}},
+    locale:{bind:()=>key=>key},effect(){},
+    slots:{
+      inject(name,fn){
+        if(name==='conversation.input.right')fn()
+        if(name==='conversation.input.model.options')installModern=fn
+      },
+      register(meta,fn){if(meta.id==='dshx-rgb-edge')render=fn;return ()=>{}},
+    },
+  }
+  feature.apply({inject:(_,fn)=>fn(scope)})
+  const edge=render({sessionId:'s'})
+  const child=edge.type(edge.props).children[1]
+  child.props.marker.current={closest:()=>row}
+  child.type(child.props)
+  const cleanup=effects[1]()
+  const button={getAttribute:()=> 'false',querySelector:()=>({})}
+  const click=(shiftKey=false)=>{
+    let intercepted=false
+    listener({target:{closest:()=>button},shiftKey,preventDefault(){intercepted=true},stopPropagation(){}})
+    return intercepted
+  }
+  button.disabled=true
+  assert.equal(click(),false)
+  button.disabled=false
+  assert.equal(click(true),false)
+  assert.equal(click(),true)
+  assert.equal(opened,button)
+  const dispose=installModern()
+  assert.equal(click(),false)
+  assert.equal(loads,1)
+  dispose()
+  cleanup()
+  assert.equal(listener,null)
+})
 
 test('opening the DSH menu with its material layer goes straight to the slider', () => {
   const nodes = ['模型', '推理等级', '扩展项'].map((textContent, index) => ({

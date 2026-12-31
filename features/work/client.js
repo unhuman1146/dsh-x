@@ -2,7 +2,7 @@ export function createWork(require) {
   const {createElement:h,useState,useEffect,useRef}=require('react')
   const base='/plugins/dsh-x/work/'
   const css=[
-    '.dsh-work{font:inherit;font-size:13px;line-height:1.5;color:inherit;min-width:0}',
+    '.dsh-work{box-sizing:border-box;width:calc(100% - 2 * var(--dsh-composer-side-clearance,16px));max-width:var(--dsh-composer-card-max-width,720px);margin-inline:auto;font:inherit;font-size:13px;line-height:1.5;color:inherit;min-width:0}',
     '.dsh-work .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}',
     '.dsh-work .meter{display:flex;align-items:center;gap:7px;min-height:26px;overflow-wrap:anywhere}',
     '.dsh-work .meter::before{content:"";width:7px;height:7px;flex:none;border-radius:50%;background:#397d81}',
@@ -79,7 +79,7 @@ export function createWork(require) {
     }
     const p=state?.progress
     const live=running?(p&&!terminal(p)?p:{phase:'working',text:'DSH 正在处理这轮任务',startedAt:since.current}):
-      p&&!terminal(p)?p:p&&now-p.updatedAt<120000?p:null
+      p&&!terminal(p)?p:p&&Date.now()-p.updatedAt<120000?p:null
     const recent=resting?null:queued&&!running?{phase:'queued',text:'指令已进入队列，等待开始'}:live
     if(!recent&&!error&&!mode)return null
     return h('section',{className:'dsh-work','aria-label':'工作进度'},
