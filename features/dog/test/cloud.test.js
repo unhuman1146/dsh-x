@@ -17,9 +17,9 @@ const input={baseUrl:'https://model.example.test/v1/',model:'custom-model',key:'
 const profile={...target,admin:'private-admin-token',id:'1234567890abcdef'}
 function localResponse(data,status=200){return Object.assign(Readable.from([JSON.stringify(data)]),{statusCode:status})}
 const stream=text=>new Response('data: '+JSON.stringify({choices:[{delta:{reasoning_content:'hidden',content:text}}]})+'\r\n\r\ndata: [DONE]\r\n')
-async function localCloud(t,send){
+async function localCloud(t,send,model=modelConfig(input)){
   const dir=await mkdtemp(join(tmpdir(),'dsh-x-dog-test-'))
-  const config={admin:secret(),port:0,model:modelConfig(input)}
+  const config={admin:secret(),port:0,model}
   const app=await createCloud(dir,config,send)
   await app.start()
   t.after(async()=>{await app.close();await rm(dir,{recursive:true,force:true})})
@@ -29,6 +29,18 @@ async function localCloud(t,send){
     method:'POST',headers:{authorization:'Bearer '+admin,'content-type':'application/json'},body:JSON.stringify(body)})
   return {app,dir,config,port,post}
 }
+
+test('deferred deployment blocks unconfigured turns and accepts a model later',async t=>{
+  let calls=0
+  const {app,post}=await localCloud(t,async()=>{calls++;return stream('configured')},{pending:true,model:'待配置'})
+  const message={sessionId:'dog-cloud',text:'hello',id:'12345678'}
+  assert.equal((await post('send',message)).status,409)
+  assert.equal(calls,0)
+  assert.equal(app.session.seq,0)
+  assert.equal((await post('configure',input)).status,200)
+  assert.equal(await app.dog.chat.ask('api','hello'),'configured')
+  assert.equal(calls,1)
+})
 
 test('strict SSH arguments keep NAT ports separate and no command or outside forward can be injected',()=>{
   assert.deepEqual(targetConfig(target),target)
@@ -99,6 +111,10 @@ test('Linux deployment reads only a matching checked artifact and leaves memory 
   assert.match(chunks[0].toString(),/COPY --chmod=0555 moyuan-core/)
   assert.equal(JSON.parse(chunks.at(-1)).admin,profile.admin)
   assert.deepEqual(chunks.at(-2),bytes)
+  const cached=await deployment(profile,modelConfig(input),core,[hash])
+  assert.match(cached.command,/cp .*moyuan-core/)
+  assert.match(cached.command,/sha256sum -c/)
+  assert.ok(!cached.data.includes(bytes.toString('base64')))
   assert.equal(chunks.at(-3).toString(),'Core notice')
   assert.equal(chunks.at(-4).toString(),'Core license')
   assert.equal(chunks.at(-5).toString(),'Core third-party notices')

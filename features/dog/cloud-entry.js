@@ -7,7 +7,7 @@ if(process.argv[2]==='init'){
   let text=''
   for await(const buf of process.stdin)text+=buf
   const config=JSON.parse(text)
-  if(!config.admin||!config.model?.url||!config.port)throw new Error('Invalid configuration')
+  if(!config.admin||(!config.model?.url&&config.model?.pending!==true)||!config.port)throw new Error('Invalid configuration')
   await writeFile(file,JSON.stringify(config),{flag:'wx',mode:0o600})
 }else{
   const config=JSON.parse(await readFile(file,'utf8'))

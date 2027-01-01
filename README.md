@@ -8,7 +8,7 @@
 
 DSH·X 沿用你在 DSH 里配好的模型和会话，把常用操作放在输入框附近。你可以随时查看这段对话的上下文占用，也可以在个人资料里回看过去一年的 Token 用量。日常使用无需绑定聊天账号或自备服务器。
 
-[**下载 v1.0.2**](https://github.com/unhuman1146/dsh-x/releases/download/v1.0.2/dsh-x-1.0.2.tgz) · [安装方法](#安装) · [功能说明](#功能说明) · [更新记录](CHANGELOG.md) · [English](#quick-start)
+[**下载 v1.0.3**](https://github.com/unhuman1146/dsh-x/releases/download/v1.0.3/dsh-x-1.0.3.tgz) · [安装方法](#安装) · [功能说明](#功能说明) · [更新记录](CHANGELOG.md) · [English](#quick-start)
 
 <a id="compare"></a>
 
@@ -55,7 +55,7 @@ DSH·X 沿用你在 DSH 里配好的模型和会话，把常用操作放在输�
 3. 等当前任务完成后，按提示重启。打开会话，点击输入框里的模型名即可看到推理滑块。
 
 ```text
-https://github.com/unhuman1146/dsh-x/releases/download/v1.0.2/dsh-x-1.0.2.tgz
+https://github.com/unhuman1146/dsh-x/releases/download/v1.0.3/dsh-x-1.0.3.tgz
 ```
 
 支持 DSH `0.2.0-rc.2` 和 `>=0.3.0-rc.4 <0.5.0`。也可以通过仓库地址安装。发行包额外附带 Windows x64 和 Linux x64 的墨渊文字记忆程序，其他平台的说明见[可选记忆配置](docs/dog.md#核心版程序)。
@@ -65,7 +65,7 @@ https://github.com/unhuman1146/dsh-x/releases/download/v1.0.2/dsh-x-1.0.2.tgz
 <details>
 <summary>旧版兼容说明 · DSH Desktop Beta 2.0.17-beta.1</summary>
 
-这版桌面端内置的 DSH 为 `0.2.0-rc.2`。v1.0.2 已包含以下适配。升级后请完全退出并重新打开 DSH Desktop。
+这版桌面端内置的 DSH 为 `0.2.0-rc.2`。v1.0.3 已包含以下适配。升级后请完全退出并重新打开 DSH Desktop。
 
 - 点击输入框中的模型名即可打开推理滑块、模型列表和 ∞ 持续模式。按住 Shift 点击模型名可打开原生菜单。未选择模型时先用原生菜单完成选择。
 - 启用了实验性团队工具的主会话可使用 Ultra。旧版团队工具由宿主常驻提供，Ultra 选择最高推理档，并让当前主会话在适合且获得允许时优先分工。退出 Ultra 会取消此偏好，已派出的任务仍会继续。会话卸载或宿主重启后偏好失效。
@@ -77,7 +77,7 @@ https://github.com/unhuman1146/dsh-x/releases/download/v1.0.2/dsh-x-1.0.2.tgz
 
 DSH·X extends DeepSeek Harness Desktop and Web. Search across model providers, drag the reasoning slider, and press **Tab** to turn a suggested next step into an editable draft. **Ultra** pairs the highest available reasoning level with team tools on supported hosts. **Persistent mode** lets the agent report progress and wait for a file change or a scheduled check within the current turn. See context usage beside the composer, review 53 weeks of token activity, and check remaining quota for supported plans.
 
-Paste the [release package URL](https://github.com/unhuman1146/dsh-x/releases/download/v1.0.2/dsh-x-1.0.2.tgz) into **Plugins → Install plugin**, enable DSH·X and restart when prompted. Click the model name in the composer to get started. [Dog voice and messaging](docs/dog.md) is optional.
+Paste the [release package URL](https://github.com/unhuman1146/dsh-x/releases/download/v1.0.3/dsh-x-1.0.3.tgz) into **Plugins → Install plugin**, enable DSH·X and restart when prompted. Click the model name in the composer to get started. [Dog voice and messaging](docs/dog.md) is optional.
 
 ## 使用前须知
 
@@ -131,6 +131,10 @@ Paste the [release package URL](https://github.com/unhuman1146/dsh-x/releases/do
 
 核对账号、标题和正文后，点「提交公开 Issue」。反馈会公开发布到 [unhuman1146/dsh-x 的 Issues](https://github.com/unhuman1146/dsh-x/issues)，成功后可点编号查看。插件不会自动附带会话、日志或设备信息。请勿填写密钥和个人隐私。如果无法确认提交结果，请先检查仓库中的 Issues，避免重复发送。
 
+### 阅读长回复
+
+思考和工具调用默认收起，点摘要可查看具体步骤。回复结束后，点「用时」展开或收起整轮过程，前后各段回复会留在原处。运行中的步骤沿用 DSH 高光，展开长内容时标题随正文滚动。持续模式下，点输入框上方的 ∞ 计时按钮可查看进展或关闭持续模式。
+
 ### ∞ 持续模式
 
 在输入框打开 **AI 模型选择器**。点击蓝色轨道或拖动白色圆钮选择推理等级，松手后提交。方向键可以逐档调整，拖动时按 Esc 可取消。刻度按模型实际支持的档位显示，右上角箭头恢复默认档位。点模型名可切换模型。若客户端菜单结构不同，可从原来的「推理等级」入口打开滑块。
@@ -180,11 +184,12 @@ DSH 技能目录仅登记 `dsh-x-protocol` 的简短说明。按任务调用该�
 - **活动**　查看最近 16 轮的公开时间线。启用计划任务的实例支持一次或每日提醒。点击头像可以修改名字、头像和偏好。
 - **记忆**　使用独立的墨渊 Rust 核心版，支持按话题回想、手动添加、暂停和清空当前 Dog 的文字记忆。本机与云端各自保存，原来的固定偏好继续有效。[查看使用和安装说明](docs/dog.md#墨渊文字记忆)。
 - **连接应用**　可绑定微信、个人 QQ 的 OneBot v11、QQ 官方机器人，或启用带 Bearer 密钥的自写前端接口。只连接自己的账户，其他入口与当前 Dog 共享会话上下文。
-- **部署**　本机使用 DSH 的模型和工具。云端在自己的 Linux 服务器上通过 SSH 和 Docker 独立运行，用单独配置的模型完成文字对话和提醒。云端有自己的历史、偏好和渠道，不能操作本机电脑。详见 [Dog 接入与部署指南](docs/dog.md)。
+- **管理**　本机 Dog 经你确认后可以查找会话、派发任务、跟踪进度和安排复查，也可连接指定的 Linux 主机。你可以按需缩减权限或全部撤销。
+- **部署**　本机使用 DSH 的模型和工具。云端在自己的 Linux 服务器上通过 SSH 和 Docker 独立运行，用单独配置的模型完成文字对话和提醒。云端有自己的历史、偏好和渠道，不能操作本机电脑。可先部署再配置模型，也能通过 SSH 打开独立页面，关闭 DSH 后继续使用。详见 [Dog 接入与部署指南](docs/dog.md)。
 
 #### 可选的墨渊文字记忆
 
-使用 [v1.0.2 安装包](https://github.com/unhuman1146/dsh-x/releases/download/v1.0.2/dsh-x-1.0.2.tgz) 时，包内附带 Windows x64 和 Linux x64 的墨渊 Rust 纯文字核心，无需另装 Python 或下载模型。首次使用前可在「记忆」里选择自动、手动或暂停。自动模式会从新的文字消息和语音转写中整理记忆，已配对的渠道共用同一份记忆。可用 `/不记 ` 跳过单条消息。
+使用 [v1.0.3 安装包](https://github.com/unhuman1146/dsh-x/releases/download/v1.0.3/dsh-x-1.0.3.tgz) 时，包内附带 Windows x64 和 Linux x64 的墨渊 Rust 纯文字核心，无需另装 Python 或下载模型。首次使用前可在「记忆」里选择自动、手动或暂停。自动模式会从新的文字消息和语音转写中整理记忆，已配对的渠道共用同一份记忆。可用 `/不记 ` 跳过单条消息。
 
 #### 连接微信
 
@@ -237,4 +242,4 @@ python scripts/package-release.py /path/to/moyuan-core /path/to/moyuan-core-0.1.
 
 本项目的自有代码采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)。此前按 MIT 发布的版本仍保留其原授权。第三方组件仍按各自许可授权。保留[下一步建议](features/draft/LICENSE)、[Token 统计](features/stats/LICENSE)和 [P 协议](features/protocol/NOTICE.md)的原始许可说明。
 
-随发行包提供的墨渊核心以独立进程运行，按 GPL-3.0-or-later 单独授权。DSH·X 自有代码的额外限制不适用于墨渊。程序目录包含原许可和第三方声明。[对应源码](https://github.com/unhuman1146/dsh-x/releases/download/v1.0.2/moyuan-core-0.1.1-source.tar.gz) · [Windows 文件锁补丁](scripts/patches/moyuan-core-0.1.1-windows-lock.patch) · [重建说明](docs/dog.md#核心版程序)。
+随发行包提供的墨渊核心以独立进程运行，按 GPL-3.0-or-later 单独授权。DSH·X 自有代码的额外限制不适用于墨渊。程序目录包含原许可和第三方声明。[对应源码](https://github.com/unhuman1146/dsh-x/releases/download/v1.0.3/moyuan-core-0.1.1-source.tar.gz) · [Windows 文件锁补丁](scripts/patches/moyuan-core-0.1.1-windows-lock.patch) · [重建说明](docs/dog.md#核心版程序)。

@@ -3464,22 +3464,234 @@ function createCompanion(require) {
 function createWork(require) {
   const {createElement:h,useState,useEffect,useRef}=require('react')
   const base='/plugins/dsh-x/work/'
-  const css=[
-    '.dsh-work{box-sizing:border-box;width:calc(100% - 2 * var(--dsh-composer-side-clearance,16px));max-width:var(--dsh-composer-card-max-width,720px);margin-inline:auto;font:inherit;font-size:13px;line-height:1.5;color:inherit;min-width:0}',
-    '.dsh-work .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}',
-    '.dsh-work .meter{display:flex;align-items:center;gap:7px;min-height:26px;overflow-wrap:anywhere}',
-    '.dsh-work .meter::before{content:"";width:7px;height:7px;flex:none;border-radius:50%;background:#397d81}',
-    '.dsh-work .meter[data-phase="approval"]::before,.dsh-work .meter[data-phase="error"]::before{background:#b36a28}',
-    '.dsh-work .persistent{display:flex;align-items:center;gap:7px;font-size:12px;margin:3px 0;min-width:0}',
-    '.dsh-work .persistent b{font-weight:550;color:var(--dsw-alias-brand-primary,#4d6bfe);white-space:nowrap}',
-    '.dsh-work .persistent span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}',
-    '.dsh-work .persistent button{font:inherit;color:inherit;border:1px solid var(--dsw-alias-border-l1,#8885);background:transparent;cursor:pointer;padding:2px 8px;border-radius:9px;white-space:nowrap}',
-    '.dsh-work small{opacity:.76}',
-    '.dsh-work .problem{color:var(--dsw-text-danger,#af582b);margin:4px 0 0}',
-    '[data-variant="think"]:not([data-expanded])[data-preview] [class$="_summaryText"]{display:none!important}',
-    '[data-variant="think"]:not([data-expanded])[data-preview] [class$="_summary"]::after{content:"本步处理完毕";font-style:normal}',
-    '[data-variant="think"][data-state="running"]:not([data-expanded])[data-preview] [class$="_summary"]::after{content:"正在处理，工作进度见输入框上方"}',
-  ].join('\n')
+  const css=`
+.dsh-work{box-sizing:border-box;width:calc(100% - 2 * var(--dsh-composer-side-clearance,16px));max-width:var(--dsh-composer-card-max-width,720px);margin:0 auto 7px;font:inherit;font-size:13px;line-height:1.5;color:inherit;min-width:0;text-align:center}
+.dsh-work .meter,.dsh-work .dx-run{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:30px;max-width:100%;overflow-wrap:anywhere}
+.dsh-work .meter::before{content:"";width:6px;height:6px;flex:none;border-radius:50%;background:#397d81}
+.dsh-work .meter[data-phase=approval]::before,.dsh-work .meter[data-phase=error]::before{background:#b36a28}
+.dsh-work small{color:color-mix(in srgb,currentColor 68%,transparent);font:inherit;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dsh-work button{font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 10%,transparent);border-radius:100px;cursor:pointer;padding:4px 11px;transition:background .15s,border-color .15s}
+.dsh-work button:hover{background:color-mix(in srgb,currentColor 5%,transparent);border-color:color-mix(in srgb,currentColor 17%,transparent)}
+.dsh-work button:active{background:color-mix(in srgb,currentColor 9%,transparent)}
+.dsh-work .dx-run{padding:5px 12px;min-height:33px;background:var(--dsw-alias-bg-layer-1,Canvas)}
+.dsh-work .dx-loop{width:17px;height:16px;flex:none;color:light-dark(#6234aa,#bc9aff)}
+.dsh-work .dx-loop path+path{stroke-dasharray:44 56}
+.dsh-work .dx-running .dx-loop path+path{animation:dx-loop-trace 1.85s linear infinite}
+@keyframes dx-loop-trace{to{stroke-dashoffset:-100}}
+.dsh-work .dx-detail{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 10px;margin-top:5px;font-size:12px}
+.dsh-work .dx-detail span{min-width:0;overflow-wrap:anywhere}
+.dsh-work .problem{color:var(--dsw-text-danger,#af582b);margin:4px 0 0}
+[data-chat-flow-kind] button[data-turn-process],[data-step-process] button[data-process-activity],[data-chat-flow-kind] [data-variant=think] [data-disclosure-row]{color:color-mix(in srgb,var(--dsw-alias-label-primary,CanvasText) 56%,var(--dsw-alias-bg-base,Canvas));font-size:var(--dsh-content-font-size,14px)}
+[data-chat-flow-kind] button[data-turn-process]{width:fit-content;max-width:100%;height:auto;min-height:28px;gap:6px;padding:0;border:0;background:none;font-variant-numeric:tabular-nums}
+button[data-turn-process] [class$="_durationNumber"]{font-family:inherit}
+button[data-turn-process] svg[class$="_chevron"]{margin:0;transform:rotate(-90deg);transition:transform .16s ease-out}
+button[data-turn-process][aria-expanded=true] svg[class$="_chevron"]{transform:none}
+[data-step-process] button[data-process-activity]{gap:7px;min-height:26px;max-width:100%;padding:0;line-height:1.6}
+[data-step-process] button[data-process-activity][aria-expanded=true]{padding-bottom:5px}
+[data-step-process] button[data-process-activity] [data-step-process-icon]{opacity:1}
+[data-step-process] button[data-process-activity] [data-step-process-chevron]{display:none}
+[data-step-process] button[data-process-activity]::after,[data-chat-flow-kind] [data-variant=think] [data-disclosure-row][aria-expanded]::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.25px 1.25px 0;transform:rotate(-45deg);flex:none;margin-inline:0 4px;transition:transform .16s ease-out}
+[data-step-process] button[data-process-activity][aria-expanded=true]::after,[data-chat-flow-kind] [data-variant=think] [data-disclosure-row][aria-expanded=true]::after{transform:translateY(-2px) rotate(45deg)}
+[data-step-process] [data-step-process-body]:not([hidden]){box-sizing:border-box;margin-inline-start:8px;border-inline-start:1px solid color-mix(in srgb,currentColor 11%,transparent);padding-inline-start:15px;--dsh-chat-flow-gap:9px}
+[data-step-process-body] [data-chat-flow-kind=tool-call] [data-disclosure-row]:not(:hover){color:color-mix(in srgb,var(--dsw-alias-label-primary,CanvasText) 57%,var(--dsw-alias-bg-base,Canvas))}
+[data-chat-flow-kind] [data-variant=think] [data-disclosure-row]{gap:7px;width:fit-content;max-width:100%;box-sizing:border-box}
+[data-chat-flow-kind] [data-variant=think] [data-disclosure-row] [class$="_leading"],[data-chat-flow-kind] [data-variant=think] [class$="_separator"],[data-chat-flow-kind] [data-variant=think] [class$="_summary"]{display:none}
+[data-chat-flow-kind] [data-variant=think] [class$="_title"]{font-size:var(--dsh-content-font-size,14px);font-weight:400}
+/* Let the thinking header scroll with its body. Only the outermost process draws a guide. */
+[data-chat-flow-kind] [data-variant=think][data-expanded] [data-open]>[data-disclosure-row]{position:relative;top:auto;z-index:auto;background:transparent}
+[data-chat-flow-kind] [data-variant=think] [class$="_thinkBody"]{margin:6px 0 5px;padding:0}
+[data-chat-flow-kind]:not([data-step-process-body] *) [data-variant=think] [class$="_thinkBody"]{margin-inline-start:8px;padding-inline-start:15px;border-inline-start:1px solid color-mix(in srgb,currentColor 12%,transparent)}
+button[data-turn-process][data-dx-caption]>[class$="_label"],button[data-process-activity][data-dx-caption]:not(:has(>[data-shimmer]))>span:not(:first-child){display:none}
+button[data-turn-process][data-dx-caption]::before,button[data-process-activity][data-dx-caption]:not(:has(>[data-shimmer]))::before{content:attr(data-dx-caption);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+button[data-process-activity][data-dx-caption]:not(:has(>[data-shimmer]))>span:first-child{order:-1}
+[data-chat-flow-kind] button[data-turn-process]:enabled:hover,[data-step-process] button[data-process-activity]:hover,[data-chat-flow-kind] [data-variant=think] [data-disclosure-row]:hover{color:var(--dsw-alias-label-primary,CanvasText)}
+:is(.dsh-work button,button[data-turn-process],button[data-process-activity],[data-variant=think] [data-disclosure-row]):focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#7855ca);outline-offset:-2px;border-radius:5px}
+[data-variant=think] [data-disclosure-row][data-dx-caption]:not(:has(>[data-shimmer]))>span{display:none}
+[data-variant=think] [data-disclosure-row][data-dx-caption]:not(:has(>[data-shimmer]))::before{content:attr(data-dx-caption)}
+[data-chat-flow-kind] [data-variant=think][data-state=running] [data-disclosure-row][aria-expanded=false]:not(:hover,:focus-visible)::after{opacity:0}
+[data-step-process] button[data-process-activity=thinking]:has([data-shimmer]) [data-step-process-icon]{opacity:0}
+[data-step-process] button[data-process-activity=thinking]:has([data-shimmer])>span:first-child{display:none}
+[data-step-process] button[data-process-activity=thinking][aria-expanded=false]:has([data-shimmer]):not(:hover,:focus-visible)::after{opacity:0}
+/* DSH TextShimmer paints a second, inert copy of the same label. Keep both
+   copies in the native grid so their glyphs, clipping and timing stay aligned. */
+[data-variant=think] [data-disclosure-row][data-dx-caption="正在思考"]>[data-shimmer] [class$="_title"]::before{content:"正在"}
+button[data-process-activity][data-dx-caption="正在思考"]>[data-shimmer] [class$="_label"]{font-size:0}
+button[data-process-activity][data-dx-caption="正在思考"]>[data-shimmer] [class$="_label"]::after{content:"正在思考";font-size:var(--dsh-content-font-size,14px)}
+[data-chat-flow] [data-chat-group-part=response][data-chat-flow-kind=assistant-step]{--dsh-chat-flow-gap:14px}
+[data-chat-flow] [data-step-process] button[data-process-activity][aria-expanded=false]:not(:hover,:focus-visible)::after{opacity:0}
+[data-chat-flow] [data-step-process] button[data-process-activity]::after{transition:opacity .12s,transform .16s}
+[data-chat-flow] [data-step-process] button[data-process-activity]>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-step-process-content] [data-chat-flow-kind=tool-call] [data-disclosure-row]{min-width:0}
+[data-step-process-content] [data-chat-flow-kind=tool-call] [data-disclosure-row]>[data-shimmer]{max-width:100%;min-width:0}
+[data-step-process][data-group-expanded-mode]:not(:has([data-tool=ask_user_question]))>div[hidden]:has(>button[data-process-activity]){display:block!important}
+[data-step-process][data-group-expanded-mode]:not(:has([data-tool=ask_user_question])):has(>div>button[data-process-activity][aria-expanded=false])>[data-step-process-body]{display:none}
+[data-chat-flow] [data-dx-folded]{display:none!important}
+[data-chat-flow] [data-dx-summary]{cursor:pointer;display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:var(--dsh-content-font-size,14px);line-height:1.6;color:var(--dsw-alias-label-tertiary,GrayText);background:none;border:0;padding:0;min-height:28px}
+[data-chat-flow] [data-dx-summary]:hover{color:var(--dsw-alias-label-primary,CanvasText)}
+[data-chat-flow] [data-dx-summary]::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.25px 1.25px 0;transform:rotate(-45deg)}
+[data-chat-flow] [data-dx-summary][aria-expanded=true]::after{transform:translateY(-2px) rotate(45deg)}
+[data-chat-flow] button[data-turn-process]:has(+[data-dx-summary]){display:none}
+@media(prefers-reduced-motion:reduce){[data-chat-flow] [data-step-process] button[data-process-activity]::after{transition:none}}
+@media(prefers-reduced-motion:reduce){.dsh-work .dx-running .dx-loop path+path{animation:none}.dsh-work button,button[data-turn-process] svg[class$="_chevron"],[data-step-process] button[data-process-activity]::after,[data-chat-flow-kind] [data-variant=think] [data-disclosure-row][aria-expanded]::after{transition:none}}
+`
+  // DSH owns the virtualized rows, disclosure state and keyboard navigation.
+  // Only summarize known Chinese headers. Never read tool arguments or output.
+  function caption(el){
+    let label=''
+    if(el.hasAttribute('data-turn-process')){
+      const text=el.querySelector('[class$="_label"]')?.textContent||''
+      const duration=/^(?:已完成，)?用时\s*(?:(\d+)\s*小时\s*)?(?:(\d+)\s*分钟?\s*)?(\d+)\s*秒$/.exec(text)
+      if(duration)label='用时 '+[duration[1]&&duration[1]+'小时',duration[2]&&duration[2]+'分钟',duration[3]+'秒'].filter(Boolean).join(' ')
+    }else if(el.hasAttribute('data-process-activity')){
+      const title=el.querySelector('[class$="_label"]')?.textContent
+      if(title==='正在分析请求')label='正在思考'
+      if(title==='已完成分析')label='已思考'
+      if(title==='执行了命令'){
+        const rows=el.closest('[data-step-process]')?.querySelectorAll('[data-chat-flow-kind="tool-call"]')||[]
+        const commands=Array.from(rows).filter(r=>r.querySelector('[data-variant="bash"],[data-tool="bash"],[data-tool="shell"],[data-tool="exec_command"]')).length
+        label=commands>1?'已运行 '+commands+' 条命令':'已运行命令'
+      }
+    }else if(el.querySelector('[class$="_title"]')?.textContent==='思考'){
+      label=el.closest('[data-variant="think"]')?.dataset.state==='running'?'正在思考':'已思考'
+    }
+    if(label)el.dataset.dxCaption=label
+    else el.removeAttribute('data-dx-caption')
+  }
+  const response='[data-chat-flow-kind="assistant-step"][data-chat-group-part="response"]'
+  // DSH's turn disclosure also hides *earlier* response slots. These slots
+  // contain only reply blocks. Reasoning lives in a separate sibling group.
+  function keepResponse(row){
+    if(row.hasAttribute('data-turn-process-hidden')){
+      if(row.getAttribute('hidden')==='until-found'){
+        row.dataset.dxResponse=''
+        row.removeAttribute('hidden')
+      }
+    }else row.removeAttribute('data-dx-response')
+  }
+  // With interleaved input or the detailed transcript policy DSH can
+  // disable the outer toggle. Supply one only for completed, timed turns.
+  function syncSummary(header){
+    const seat=header.closest('[data-chat-flow-kind="turn-process"]')
+    const column=seat?.parentElement
+    if(!column?.matches('[data-chat-flow]'))return
+    const turn=seat.dataset.chatTurn
+    if(!turn||turn!==header.dataset.turnProcess||!/^\d+$/.test(turn))return
+    const selector=':scope > [data-step-process][data-chat-turn="'+turn+'"]'
+    const groups=()=>Array.from(column.querySelectorAll(selector))
+    let control=header.nextElementSibling
+    if(!control?.hasAttribute('data-dx-summary'))control=null
+    if(!header.disabled||!header.querySelector('[class$="_durationNumber"]')||!column.querySelector(selector)){
+      if(control){
+        control.remove()
+        for(const group of groups())group.removeAttribute('data-dx-folded')
+      }
+      return
+    }
+    if(!control){
+      control=document.createElement('button')
+      control.type='button'
+      control.dataset.dxSummary=turn
+      control.setAttribute('aria-expanded','false')
+      control.addEventListener('click',()=>{
+        control.setAttribute('aria-expanded',String(control.getAttribute('aria-expanded')!=='true'))
+        syncSummary(header)
+      })
+      header.after(control)
+    }
+    const text=header.dataset.dxCaption||header.textContent
+    if(control.textContent!==text)control.textContent=text
+    const collapsed=control.getAttribute('aria-expanded')==='false'
+    control.title=collapsed?'展开本轮思考和工具调用':'收起全部过程，保留所有回复'
+    for(const group of groups())group.toggleAttribute('data-dx-folded',collapsed)
+  }
+  function decorateChat(){
+    if(typeof MutationObserver==='undefined'||!document.body)return ()=>{}
+    const selector='button[data-turn-process],button[data-process-activity],[data-chat-flow-kind] [data-variant="think"] [data-disclosure-row][role="button"]'
+    function refresh(el){
+      if(el.matches(response))keepResponse(el)
+      el.querySelectorAll(response).forEach(keepResponse)
+      const update=header=>{
+        caption(header)
+        if(header.hasAttribute('data-turn-process'))syncSummary(header)
+      }
+      if(el.matches(selector))update(el)
+      el.querySelectorAll(selector).forEach(update)
+    }
+    refresh(document.body)
+    const observer=new MutationObserver(records=>{
+      const dirty=new Set()
+      for(const r of records){
+        const el=r.target.nodeType===1?r.target:r.target.parentElement
+        if(!el)continue
+        if(r.attributeName==='hidden'||r.attributeName==='data-turn-process-hidden'||r.attributeName==='data-chat-group-part'){
+          if(el.matches(response))keepResponse(el)
+          continue
+        }
+        if(r.type==='childList'&&el.matches('[data-chat-flow]:not([data-step-process-content])')){
+          const turns=new Set()
+          for(const node of [...r.addedNodes,...r.removedNodes]){
+            if(node.nodeType===1&&node.hasAttribute('data-step-process'))turns.add(node.dataset.chatTurn)
+          }
+          for(const turn of turns)if(/^\d+$/.test(turn)){
+            const button=el.querySelector('button[data-turn-process="'+turn+'"]:disabled')
+            if(button)dirty.add(button)
+          }
+        }
+        const header=el.closest(selector)
+        if(header)dirty.add(header)
+        if(r.type==='attributes'&&el.matches('[data-tool],[data-variant=bash]')){
+          const group=el.closest('[data-step-process]')?.querySelector('button[data-process-activity]')
+          if(group)dirty.add(group)
+        }
+        if(r.type==='attributes'&&el.matches('[data-variant="think"]'))dirty.add(el)
+        for(const n of r.addedNodes)if(n.nodeType===1)dirty.add(n)
+        if(r.type==='childList'&&el.matches('[data-step-process-content]')){
+          const button=el.closest('[data-step-process]')?.querySelector('button[data-process-activity]')
+          if(button)dirty.add(button)
+        }
+      }
+      for(const el of dirty)if(el.isConnected)refresh(el)
+    })
+    observer.observe(document.body,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['data-state','data-process-activity','data-tool','hidden','disabled','data-turn-process-hidden','data-chat-group-part']})
+    return ()=>{
+      observer.disconnect()
+      document.body.querySelectorAll('[data-dx-response]').forEach(row=>{
+        if(row.hasAttribute('data-turn-process-hidden'))row.setAttribute('hidden','until-found')
+        row.removeAttribute('data-dx-response')
+      })
+      document.body.querySelectorAll('[data-dx-summary]').forEach(el=>el.remove())
+      document.body.querySelectorAll('[data-dx-folded]').forEach(el=>el.removeAttribute('data-dx-folded'))
+      document.querySelectorAll('[data-dx-caption]').forEach(el=>el.removeAttribute('data-dx-caption'))
+    }
+  }
+  function duration(seconds){
+    const h=Math.floor(seconds/3600),m=Math.floor(seconds/60)%60
+    return [h&&h+'小时',(h||m)&&m+'分钟',seconds%60+'秒'].filter(Boolean).join(' ')
+  }
+  function Loop(){
+    const d='M12 12C9.5 8.8 8.2 7.5 6 7.5a4.5 4.5 0 0 0 0 9c4.6 0 7.4-9 12-9a4.5 4.5 0 0 1 0 9c-2.2 0-3.5-1.3-6-4.5Z'
+    return h('svg',{className:'dx-loop',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.95,strokeLinecap:'round','aria-hidden':true},
+      h('path',{d,opacity:.46}),h('path',{d,pathLength:100}))
+  }
+  function Pulse({mode,step,now,control}){
+    const [open,toggle]=useState(false),trigger=useRef(null)
+    const resting=mode.phase==='resting'
+    const active=step&&!terminal(step)&&step.phase!=='queued'&&!resting
+    const attention=['approval','question','retry','error','stopped','queued'].includes(step?.phase)
+    const label=resting?(mode.resultReady?'已交付 · 休息中':'休息中'):attention?step.text:active?'处理中':'持续模式'
+    const age=active&&Number.isFinite(step.startedAt)?duration(Math.max(0,Math.floor((now-step.startedAt)/1000))):''
+    return h('div',{className:'persistent',onKeyDown:e=>{
+      if(open&&e.key==='Escape'){e.stopPropagation();toggle(false);trigger.current?.focus()}
+    }},
+      h('button',{type:'button',ref:trigger,className:'dx-run'+(active&&!attention?' dx-running':''),'aria-expanded':open,
+        title:'持续模式 · '+(step?.text||mode.status||'查看详情'),onClick:e=>{e.currentTarget.focus({preventScroll:true});toggle(v=>!v)}},
+        h(Loop),h('span',{role:'status','aria-live':'polite'},label),age&&h('small',{'aria-live':'off'},age)),
+      (open||resting)&&h('div',{className:'dx-detail'},
+        open&&active&&!attention&&h('span',null,step.text),
+        mode.status&&h('span',null,mode.status),
+        resting&&h('button',{type:'button',onClick:()=>control('wake')},'唤醒'),
+        h('button',{type:'button',onClick:()=>control('stop'),title:'退出持续模式，正在执行的操作由 DSH 停止按钮中断'},'关闭持续模式')))
+  }
   const terminal=p=>['done','error','stopped'].includes(p?.phase)
   async function endpoint(path,id,options={}){
     const res=await fetch(base+path+(id?'?session='+encodeURIComponent(id):''),{cache:'no-store',credentials:'same-origin',...options,
@@ -3490,7 +3702,7 @@ function createWork(require) {
   function Status({step,now}){
     if(!step)return null
     const elapsed=Math.max(0,Math.floor((now-(step.startedAt??step.started??now))/1000))
-    const age=elapsed>=5&&!terminal(step)?(elapsed<60?elapsed+' 秒':Math.floor(elapsed/60)+' 分 '+elapsed%60+' 秒'):''
+    const age=elapsed>=5&&!terminal(step)?duration(elapsed):''
     return h('div',{className:'meter','data-phase':step.phase},
       h('span',{role:'status','aria-live':'polite'},step.text),age?h('small',{'aria-live':'off'},'已用 '+age):null)
   }
@@ -3499,6 +3711,7 @@ function createWork(require) {
     const [state,setState]=useState(null),[error,setError]=useState(''),[now,setNow]=useState(Date.now)
     const since=useRef(Date.now()),refreshNow=useRef(null),action=useRef(false)
     const [problem,setProblem]=useState('')
+    const timing=running||!!(state?.progress&&!terminal(state.progress)&&state.persistent?.phase!=='resting')
     useEffect(()=>{
       if(!sessionId)return
       const ctl=new AbortController()
@@ -3519,11 +3732,12 @@ function createWork(require) {
       return()=>{window.removeEventListener('dshx-mode',onMode);refreshNow.current=null;clearTimeout(timer);ctl.abort()}
     },[sessionId,running])
     useEffect(()=>{
-      if(!running)return
-      since.current=Date.now();setNow(Date.now())
+      if(!timing)return
+      if(running)since.current=Date.now()
+      setNow(Date.now())
       const tick=setInterval(()=>setNow(Date.now()),1000)
       return()=>clearInterval(tick)
-    },[running])
+    },[running,timing])
     if(!sessionId)return null
     const mode=state?.persistent,resting=mode?.phase==='resting'
     async function control(command){
@@ -3546,20 +3760,17 @@ function createWork(require) {
     const recent=resting?null:queued&&!running?{phase:'queued',text:'指令已进入队列，等待开始'}:live
     if(!recent&&!error&&!mode)return null
     return h('section',{className:'dsh-work','aria-label':'工作进度'},
-      mode?h('div',{className:'persistent'},
-        h('b',null,resting?(mode.resultReady?'∞ 已交付 · 休息中':'∞ 休息中'):'∞ 持续模式'),
-        mode.status?h('span',{title:mode.status},mode.status):null,
-        resting?h('button',{type:'button',onClick:()=>control('wake')},'唤醒'):null,
-        h('button',{type:'button',onClick:()=>control('stop'),title:'退出持续模式，正在执行的操作由 DSH 停止按钮中断'},'关闭')):null,
+      mode?h(Pulse,{mode,step:recent,now,control}):null,
       problem&&mode?h('p',{role:'alert',className:'problem'},problem):null,
-      recent?h('div',{className:'row'},h(Status,{step:recent,now})):null,
+      recent&&!mode?h('div',{className:'row'},h(Status,{step:recent,now})):null,
       error?h('p',{className:'problem',role:'alert'},error):null)
   }
   return {apply(ctx){
     ctx.effect(()=>{
       if(typeof document==='undefined')return ()=>{}
       const style=document.createElement('style');style.textContent=css;document.head.appendChild(style)
-      return()=>style.remove()
+      const cleanup=decorateChat()
+      return()=>{cleanup();style.remove()}
     },'dsh-x: Chinese work progress')
     ctx.slots.inject('conversation.input.dock',()=>ctx.slots.register({name:'conversation.input.dock',id:'dsh-x-work',order:6},props=>h(Dock,{...props,key:props.sessionId})))
   }}
@@ -4277,7 +4488,7 @@ function createFeedback(require){
       open?createPortal(h(Form,{dismiss:()=>{setOpen(false);button.focus({preventScroll:true})}}),button.ownerDocument.body):null)
   }
 },
-function createDog(require,createVoice,createArt,createPanels,css){
+function createDog(require,createVoice,createArt,createPanels,css,standalone){
   const React=require('react')
   const {createElement:h,useEffect,useLayoutEffect,useRef,useState}=React
   const art=createArt(h),{Dog,icon}=art,Panel=createPanels(React,art)
@@ -4285,10 +4496,11 @@ function createDog(require,createVoice,createArt,createPanels,css){
   const stopped=new Set(['done','error','stopped'])
   const empty={sessionId:'',nickname:'Dog',avatar:'honey',preferences:[],frontend:{},qq:{},onebot:{}}
   const callText={starting:'准备通话…',ready:'我在听',listening:'正在听你说',recognizing:'正在转写',thinking:'正在处理',speaking:'正在回答',muted:'麦克风已静音'}
-  const tip='请重新启动 DSH Desktop，加载新版 Dog 服务。'
+  const tip=standalone?'请重新打开 Dog 独立连接。':'请重新启动 DSH Desktop，加载新版 Dog 服务。'
   async function request(route,body={},signal,recognizer){
     const stream=route.endsWith('/stream')
     const headers={'x-dsh-x-companion':'1','content-type':recognizer?'audio/wav':'application/json'}
+    if(standalone)headers.authorization='Bearer '+standalone
     if(recognizer)headers['x-dog-recognizer']=recognizer
     const timeout=AbortSignal.timeout(route==='deploy/install'?930000:68000)
     const life=stream?signal:signal?AbortSignal.any([signal,timeout]):timeout
@@ -4347,6 +4559,7 @@ function createDog(require,createVoice,createArt,createPanels,css){
     const [messages,setMessages]=useState([]),[progress,setProgress]=useState(null),[live,setLive]=useState(''),[before,setBefore]=useState(null)
     const [view,setView]=useState(''),[busy,markBusy]=useState(false),[alert,warn]=useState(''),[compact,setCompact]=useState(false)
     const [memoryRevision,refreshMemory]=useState(0)
+    const [attention,notifyTask]=useState(false)
     const [sendBusy,sending]=useState(false),[pending,setPending]=useState([]),[draft,setDraft]=useState(drafts.current[instance]||'')
     const [selecting,setSelecting]=useState(false),[pinned,pin]=useState(true),[online,setOnline]=useState(false)
     const [call,setCall]=useState({status:'off'}),voice=useRef(null)
@@ -4357,12 +4570,12 @@ function createDog(require,createVoice,createArt,createPanels,css){
     if(!voice.current)voice.current=createVoice({request,onChange:setCall,onError:warn,
       onText:text=>recent.current.send(text,true),onInterrupt:()=>{void recent.current.stop()},
       onLevel:n=>level.current?.style.setProperty('--level',String(n))})
-    function go(name){setView(name);warn('')}
+    function go(name){if(name==='admin')notifyTask(false);setView(name);warn('')}
     function close(){setView('');warn('')}
     function change(value){drafts.current[instance]=value;setDraft(value)}
-    function openSession(){
+    function openSession(target){
       void task(async()=>{
-        const data=await request('open')
+        const data=typeof target==='string'?{sessionId:target}:await request('open')
         const workspace=ctx.get('uiWorkspace')
         if(!workspace?.openSession)throw new Error('请在左侧工作区打开助理会话。')
         ctx.get('layout')?.selectPanel(null)
@@ -4426,6 +4639,7 @@ function createDog(require,createVoice,createArt,createPanels,css){
           }
           case 'progress':setProgress(frame.step);break
           case 'memory-updated':refreshMemory(n=>n+1);break
+          case 'managed-task':notifyTask(true);break
           case 'start':setLive('');break
           case 'delta':setLive(text=>text+frame.text);break
           case 'clear':case 'end':setLive('');break
@@ -4519,13 +4733,14 @@ function createDog(require,createVoice,createArt,createPanels,css){
           }else if(action!=='test')setCloud(data)
           done?.(data)
           if(['stop','detach'].includes(action)&&remote)switchTo(false)
-          if(['install','start'].includes(action)&&data.phase==='ready')switchTo(true)
+          if(['install','start','attach'].includes(action)&&data.phase==='ready')switchTo(true)
         }finally{markDeploy(false)}
       })
     }
     async function send(value,spoken=false){
       const text=value.trim()
       if(!text||sendLock.current)return
+      if(remote&&state.model==='待配置'){go('deploy');return}
       sendLock.current=true;sending(true);warn('')
       const id=crypto.randomUUID()
       const requestId='dog:'+(spoken?'voice':'chat')+':'+id
@@ -4565,14 +4780,15 @@ function createDog(require,createVoice,createArt,createPanels,css){
     const nav=(glyph,name,label)=>{
       const expired=name==='channels'&&state.linked&&state.health==='login-expired'
       return button(glyph,label,()=>view===name?close():go(name),{'aria-expanded':view===name,
+          ...(name==='admin'&&attention&&view!=='admin'?{className:'dog-attention',title:'跟踪的任务有新进展','aria-description':'跟踪的任务有新进展'}:{}),
         ...(expired?{className:'dog-attention',title:'微信授权已过期，点这里重新扫码','aria-description':'微信授权已过期'}:{})},true)
     }
     const chip=(glyph,label,onClick)=>button(glyph,label,onClick,{className:'dog-chip',disabled:busy},true)
     const bar=h('header',{className:'dog-bar'},
-      button('back','返回对话',()=>ctx.get('layout')?.selectPanel(null),{className:'dog-back'}),
+      !standalone&&button('back','返回对话',()=>ctx.get('layout')?.selectPanel(null),{className:'dog-back'}),
       h('button',{type:'button',className:'dog-identity','aria-label':'自定义 '+state.nickname,'aria-expanded':view==='profile',onClick:()=>go('profile')},
         h(Dog,{size:32,avatar:state.avatar}),h('strong',null,state.nickname),icon('down',14)),
-      h('div',{className:'dog-actions'},nav('memory','memory','记忆'),nav('activity','activity','活动'),nav('link','channels','连接应用'),nav('cloud','deploy','部署')))
+      h('div',{className:'dog-actions'},!remote&&nav('desktop','admin','管理'),nav('memory','memory','记忆'),nav('activity','activity','活动'),nav('link','channels','连接应用'),nav('cloud','deploy','部署')))
     const voiceButton=()=>button('voice','实时语音',begin,{className:'dog-voice dog-dark',disabled:busy||sendBusy||!!loadError||!loaded},true)
     const problem=(loadError||alert)&&!view?h('div',{className:'dog-banner',role:'alert'},loadError||alert,
       loadError?h('button',{type:'button',onClick:()=>{warn('');reload(n=>n+1)}},'重试'):button('close','关闭提示',()=>warn(''))):null
@@ -4601,9 +4817,9 @@ function createDog(require,createVoice,createArt,createPanels,css){
             h('div',{className:'dog-end'},
               active&&button('stop',stopping?'正在停止':'停止生成',stop,{className:'dog-round dog-dark',disabled:stopping}),
               (hasText||selecting)?button('send',selecting?'选字':active?'补充消息':'发送',()=>send(draft),{className:'dog-round dog-dark',disabled:!canSend||!hasText}):
-                !active&&voiceButton()))),
+                !active&&(standalone?button('send','发送',()=>send(draft),{className:'dog-round dog-dark',disabled:true}):voiceButton())))),
         blank&&h('div',{className:'dog-quick'},
-          !sessionId&&!remote?chip('desktop','本机部署',local):chip('memory','我的偏好',()=>go('profile')),
+          remote&&state.model==='待配置'?chip('cloud','配置模型',()=>go('deploy')):!sessionId&&!remote?chip('desktop','本机部署',local):chip('memory','我的偏好',()=>go('profile')),
           !remote&&chip('cloud','一键上云',()=>go('deploy')),
           chip('wechat','连接微信',()=>go('wechat')),chip('onebot','连接 QQ',()=>go('channels'))))
     }
@@ -4640,16 +4856,17 @@ function createDog(require,createVoice,createArt,createPanels,css){
         calling?voiceCall():blank?h('div',{className:'dog-empty'},
           h('div',{className:'dog-welcome'},h('button',{className:'dog-portrait',type:'button',onClick:()=>go('profile'),'aria-label':'更换头像'},
             h(Dog,{large:true,avatar:state.avatar,size:147})),
-            h('h1',null,'嗨，我是 '+state.nickname),h('p',null,remote?'我在云端，随时听你说。':'今天想让我帮你做点什么？')),composer()):
+            h('h1',null,'嗨，我是 '+state.nickname),h('p',null,remote?state.model==='待配置'?'云端已连接，配置模型后即可开始对话。':'我在云端，随时听你说。':'今天想让我帮你做点什么？')),composer()):
           h(React.Fragment,null,history(),composer())),
       view&&compact&&h('div',{className:'dog-scrim',onClick:close}),
-      view&&h(Panel,{view,go,close,compact,state,cloud,remote,switchTo,local,deploy,memoryRevision,
+      view&&h(Panel,{standalone:!!standalone,view,go,close,compact,state,cloud,remote,switchTo,local,deploy,memoryRevision,
         alert,busy,progress,messages,run,query:(path,signal,args)=>request(instance+'/'+path,{...args,sessionId},signal),openNative:openSession}))
   }
   function Page({context}){
-    const [remote,switchTo]=useState(false),drafts=useRef({})
+    const [remote,switchTo]=useState(!!standalone),drafts=useRef({})
     return h(Screen,{ctx:context,remote,switchTo,drafts,key:remote?'cloud':'local'})
   }
+  if(standalone)return Page
   return {apply(ctx){
     ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id:panel,order:-5,label:()=>'Dog 助手'},
       ({size})=>icon('paw',size||17)))
@@ -4958,7 +5175,7 @@ function createDogArt(h){
 },
 function createDogPanels(React,{Dog,icon}){
   const {createElement:h,useState,useEffect,useRef}=React
-  const titles={memory:'墨渊记忆',profile:'自定义',activity:'活动',reminders:'定时提醒',channels:'连接应用',wechat:'微信',onebot:'个人 QQ',qq:'QQ 官方机器人',frontend:'自写前端',computer:'电脑操作',deploy:'部署与运行'}
+  const titles={admin:'DSH 管理',memory:'墨渊记忆',profile:'自定义',activity:'活动',reminders:'定时提醒',channels:'连接应用',wechat:'微信',onebot:'个人 QQ',qq:'QQ 官方机器人',frontend:'自写前端',computer:'电脑操作',deploy:'部署与运行'}
   const phases={connecting:'连接中',online:'已连接',reconnecting:'正在重连','delivery-delayed':'发送失败',error:'连接失败','login-expired':'授权已过期'}
   const note=text=>h('p',{className:'dog-note'},text)
   const title=text=>h('h3',null,text)
@@ -5215,34 +5432,35 @@ function createDogPanels(React,{Dog,icon}){
         h('small',null,[row.source,time(row.time,true),({done:'已完成',error:'已中断',stopped:'已停止'})[row.phase]||'进行中'].filter(Boolean).join(' · ')),
         h('p',null,row.title))))
   }
-  function Deploy({cloud,remote,state,busy,deploy,local,switchTo}){
+  function Deploy({standalone,cloud,remote,state,busy,deploy,local,switchTo}){
+    const [existing,setExisting]=useState(''),[later,defer]=useState(false)
     const [form,edit]=useState({server:cloud.server||'',user:cloud.user||'',sshPort:String(cloud.sshPort||22),port:String(cloud.port||18788),
       baseUrl:'https://api.deepseek.com',model:cloud.model||'deepseek-flash',key:''})
     const [checked,setChecked]=useState(null),[confirm,setConfirm]=useState(''),[saved,setSaved]=useState(false)
     useEffect(()=>{
-      if(cloud.id)edit(prev=>({...prev,server:cloud.server,user:cloud.user,sshPort:String(cloud.sshPort),port:String(cloud.port),model:cloud.model,
+      if(cloud.id)edit(prev=>({...prev,server:cloud.server,user:cloud.user,sshPort:String(cloud.sshPort),port:String(cloud.port),model:cloud.model==='待配置'?'':cloud.model,
         baseUrl:cloud.phase==='ready'?'':prev.baseUrl,key:''}))
     },[cloud.id,cloud.model])
     const input=(key,label,placeholder,type,opts)=>field(label,form[key],value=>{edit({...form,[key]:value});setChecked(null);setSaved(false)},placeholder,type,opts)
     const configured=!!cloud.id,ready=cloud.phase==='ready',stopped=cloud.phase==='stopped'
     const target={user:form.user,server:form.server,sshPort:form.sshPort,port:form.port}
     return h('div',null,
-      h('div',{className:'dog-group-title'},icon('desktop'),h('strong',null,'本机运行'),!remote&&state.sessionId&&h('small',{className:'dog-good'},'当前')),
+      !standalone&&h(React.Fragment,null,h('div',{className:'dog-group-title'},icon('desktop'),h('strong',null,'本机运行'),!remote&&state.sessionId&&h('small',{className:'dog-good'},'当前')),
       note('沿用 DSH 的模型、工作区与审批。退出 DSH 后暂停。'),
       remote?action('切换到本机',()=>switchTo(false),busy):!state.sessionId?action('一键本机部署',local,busy,'solid'):null,
-      h('hr'),h('div',{className:'dog-group-title'},icon('cloud'),h('strong',null,'我的云主机'),remote&&h('small',{className:'dog-good'},'当前')),
+      h('hr')),h('div',{className:'dog-group-title'},icon('cloud'),h('strong',null,standalone?'独立运行 · SSH':'我的云主机'),remote&&h('small',{className:'dog-good'},'当前')),
       note('Linux · SSH · Docker。云端独立运行文字模型和消息渠道，电脑关机后仍能回复。'),
       configured&&h('div',null,
         h('code',{className:'dog-code'},cloud.user+'@'+cloud.server+':'+cloud.sshPort+'\n'+cloud.model+' · '+({ready:'已部署',stopped:'已停止',unverified:'尚未验证',building:'正在构建',checking:'正在检查'})[cloud.phase]),
         row(ready&&!remote&&action('进入云端',()=>switchTo(true),busy,'solid'),
           action(stopped?'启动云端':'检查连接',()=>deploy(stopped?'start':'check',{id:cloud.id}),busy)),
-        ready&&h('details',null,h('summary',null,'更换模型或密钥'),
+        ready&&h('details',{open:cloud.model==='待配置'||undefined},h('summary',null,cloud.model==='待配置'?'配置云端模型':'更换模型或密钥'),
           note('重新填写完整的模型接口和密钥。为保护密钥，这里不回显旧值。'),
           input('baseUrl','接口地址','https://…/v1'),input('model','模型 ID','模型服务商提供的 ID'),input('key','API Key','新的模型密钥','password'),
           action('更新云端模型',()=>deploy('configure',{id:cloud.id,baseUrl:form.baseUrl,key:form.key,model:form.model},()=>{edit({...form,key:''});setSaved(true)}),busy||!form.baseUrl||!form.model),
           saved&&note('模型配置已更新。')),
-        ready&&h(Confirm,{label:'停止云端',help:'停止后，云端消息渠道也会下线。历史会保留。',confirm:'停止',busy,run:()=>deploy('stop',{id:cloud.id})}),
-        h('details',null,h('summary',null,'实例信息与解除管理'),
+        !standalone&&ready&&h(Confirm,{label:'停止云端',help:'停止后，云端消息渠道也会下线。历史会保留。',confirm:'停止',busy,run:()=>deploy('stop',{id:cloud.id})}),
+        standalone?note('实例编号 '+cloud.id+'。关闭本地连接不会停止云端服务。'):h('details',null,h('summary',null,'实例信息与解除管理'),
           note('容器 dsh-x-dog-'+cloud.id+' · 管理端口 '+cloud.port),
           note('解除后本机将丢失管理凭据，远端容器与数据仍保留。请先停机并自行备份。'),
           field('输入主机名确认',confirm,setConfirm,cloud.server),
@@ -5256,12 +5474,121 @@ function createDogPanels(React,{Dog,icon}){
         checked&&typeof checked.memoryReady==='boolean'&&note(checked.memoryReady?
           '墨渊核心版与这台主机匹配。新部署会启用独立记忆。':
           '本机没有适配这台主机的墨渊核心版。可以部署文字对话，长期记忆暂不可用。'),
-        title('云端模型'),note('使用兼容 Chat Completions 的接口。单独填写云端密钥，本机对话和授权不会上传。'),
-        input('baseUrl','接口地址','https://…/v1'),input('model','模型 ID','模型服务商提供的 ID'),input('key','API Key','仅保存到你的云主机','password'),
+        !configured&&h('details',null,h('summary',null,'连接已有 Dog 实例'),
+          field('实例编号',existing,setExisting,'16 位编号'),
+          action('连接已有实例',()=>deploy('attach',{...target,id:existing.trim()}),busy||!target.user||!target.server||!/^[a-f0-9]{16}$/.test(existing.trim()))),
+        title('云端模型'),h('label',null,h('input',{type:'checkbox',checked:later,onChange:e=>defer(e.target.checked)}),' 部署后再配置模型'),
+        !later&&h(React.Fragment,null,note('使用兼容 Chat Completions 的接口。单独填写云端密钥，本机对话和授权不会上传。'),
+        input('baseUrl','接口地址','https://…/v1'),input('model','模型 ID','模型服务商提供的 ID'),input('key','API Key','仅保存到你的云主机','password')),
         note('部署会创建镜像、持久卷和常驻容器。如已安装对应的 Linux 墨渊核心版，将一并传输程序。本机记忆不会上传。模型调用可能产生费用。'),
-        action(busy?'正在处理…':configured?'重试部署':'一键上云',()=>deploy('install',form,()=>edit({...form,key:''})),busy||!form.user||!form.server||!form.model||!form.baseUrl,'solid')))
+        action(busy?'正在处理…':configured?'重试部署':'一键上云',()=>deploy('install',later?{...target,deferModel:true}:form,()=>edit({...form,key:''})),busy||!form.user||!form.server||(!later&&(!form.model||!form.baseUrl)),'solid')))
   }
-  const panes={memory:Memory,profile:Profile,activity:Activity,reminders:Reminders,channels:Channels,wechat:Wechat,qq:QQ,onebot:QQ,frontend:Frontend,computer:Computer,deploy:Deploy}
+  function Admin({state,remote,query,openNative,local,cloud}){
+    const labels={sessions:'查看普通会话与进度',history:'读取近期对话',dispatch:'发送任务与中途补充',control:'新建、改名、停止和唤醒',watch:'持续跟踪与定时复查',linux:'操作指定 Linux 主机'}
+    const [data,show]=useState(null),[editing,edit]=useState(false),[chosen,select]=useState(Object.keys(labels))
+    const [target,pick]=useState(''),[search,filter]=useState(''),[text,write]=useState(''),[minutes,setMinutes]=useState('15')
+    const [repeat,setRepeat]=useState(false),[busy,lock]=useState(false),[message,say]=useState(''),[server,setServer]=useState('')
+    const [user,setUser]=useState(''),[port,setPort]=useState('22'),[result,print]=useState('')
+    const ref=useRef(0)
+    const id=state.sessionId
+    useEffect(()=>{
+      if(!id||remote||busy||editing)return
+      const c=new AbortController()
+      let timer
+      const token=++ref.current
+      async function load(){
+        try{
+          const next=await query('admin',c.signal,{action:'view'})
+          if(!c.signal.aborted&&token===ref.current)show(next)
+        }catch(e){if(!c.signal.aborted)say(e.message)}
+        if(!c.signal.aborted)timer=setTimeout(load,5000)
+      }
+      load()
+      return ()=>{clearTimeout(timer);c.abort()}
+    },[id,remote,busy,editing])
+    if(remote)return note('请切换到本机管理 DSH。')
+    if(!id)return h('div',null,note('请先创建或绑定 Dog 会话。'),action('本机部署',local))
+    async function submit(op,extra={}){
+      if(busy)return
+      ref.current++
+      lock(true);say('');print('')
+      try{
+        const value=await query('admin',undefined,{action:op,target,...extra})
+        if(['grant','revoke'].includes(op)){
+          show(value);edit(false);pick('');write('')
+        }else{
+          if(op==='linux_status')print(value.result.output||'主机没有返回信息')
+          if(op==='goal_status')print(value.result.status)
+          if(op==='read')print(value.result.messages.map(m=>(m.role==='user'?'你':'助手')+' · '+m.text).join('\n\n')||'暂无消息')
+          if(op==='create')pick(value.result.sessionId)
+          if(['send','steer','schedule'].includes(op))write('')
+        }
+        say(({grant:'管理权限已保存',revoke:'全部权限和唤醒计划已撤销',schedule:'已安排复查',send:'任务已派发',steer:'已补充到当前任务'})[op]||'操作完成')
+      }catch(e){say(e.message)}
+      finally{lock(false)}
+    }
+    function setup(){
+      select(data.enabled?data.scopes:Object.keys(labels))
+      const address=data.machine||cloud||{}
+      setServer(address.server||'');setPort(String(address.sshPort||22));setUser(address.user||'')
+      say('');print('');edit(true)
+    }
+    const feedback=h('div',{'aria-live':'polite'},busy?note('正在处理…'):message&&note(message))
+    if(!data)return h('div',null,message?feedback:note('正在读取权限…'))
+    const revoke=action('全部撤销',()=>submit('revoke'),busy,'negative')
+    if(editing)return h('div',null,title('确认 Dog 的管理权限'),
+      note('授权保存在本机，重启后继续生效。当前 Dog 及已配对的微信、QQ 和自写前端都能发起管理请求。对话内容与执行结果可能发给所用模型及请求渠道。'),
+      Object.entries(labels).map(([k,v])=>h('label',{className:'dog-scope',key:k},
+        h('input',{type:'checkbox',checked:chosen.includes(k),disabled:busy,onChange:e=>{
+          const on=e.target.checked
+          select(on?[...new Set([...chosen,k,...(k==='linux'?[]:['sessions'])])]:
+            chosen.filter(x=>x!==k&&(k!=='sessions'||x==='linux')))
+        }}),v)),
+      chosen.includes('watch')&&note('撤销跟踪会删除计划。撤销派发也会取消定时唤醒。'),
+      chosen.includes('linux')&&h('div',null,h('hr'),title('Linux 主机 · 可稍后绑定'),
+        note('沿用本机 SSH 密钥与已核验指纹。主机状态可直接查，执行自定义脚本需确认。'),
+        field('主机',server,setServer,'server.example.com'),row(field('用户名',user,setUser,'deploy'),field('SSH 端口',port,setPort,'22'))),
+      row(action('取消',()=>edit(false),busy),action(chosen.length===6?'确认完整授权':'确认所选权限',()=>submit('grant',{confirm:true,scopes:chosen,machine:{server,user,sshPort:port}}),busy||!chosen.length,'solid')),
+      data.enabled&&revoke,feedback)
+    if(!data.enabled)return h('div',null,title('让 Dog 管理 DSH'),note('在其他普通会话派任务、追踪进度、定时唤醒，也能操作指定的 Linux 主机。首次需在本机确认，可以随时缩减或撤销。'),
+      action('查看并设置权限',setup,busy,'solid'),feedback)
+    const can=k=>data.active&&data.scopes.includes(k)
+    const selected=data.items.find(i=>i.id===target)
+    const rows=data.items.filter(r=>(r.title+' '+r.id).toLowerCase().includes(search.toLowerCase())).sort((a,b)=>Number(b.tracking)-Number(a.tracking))
+    const locked=busy||['approval','question'].includes(selected?.phase)
+    return h('div',null,
+      row(h('strong',null,data.active?data.scopes.length+' / 6 项权限':'管理暂未就绪'),action('调整权限',setup,busy,'small'),revoke),feedback,
+      data.unavailable&&note('暂时无法读取会话，仍可调整或撤销权限。'),
+      can('sessions')&&h('div',null,h('hr'),title('普通会话 · '+data.tracked+' 个跟踪中'),
+        field('筛选会话',search,filter,'名称或编号'),
+        h('div',{className:'dog-session-list'},rows.length?rows.map(r=>h('button',{key:r.id,type:'button','aria-pressed':r.id===target,disabled:busy,onClick:()=>{pick(r.id);print('');write('');say('')}},
+          h('strong',null,(r.tracking?'● ':'')+r.title),h('small',null,r.status+' · '+r.id.slice(-8)))):note('没有匹配的普通会话。')),
+        selected&&h('div',{key:target},title(selected.title),note(selected.status),
+          selected.next&&note('下次唤醒 '+new Date(selected.next).toLocaleString()+(selected.interval?' · 每 '+selected.interval+' 分钟':'')),
+          selected.notice&&note(selected.notice),
+          row(action('打开原会话',()=>openNative(target),busy),can('history')&&action('近期对话',()=>submit('read'),busy),
+            can('watch')&&action(selected.tracking?'结束跟踪':'持续跟踪',()=>submit(selected.tracking?'untrack':'track'),busy)),
+          can('dispatch')&&field('任务或复查指令',text,write,'例如，跑完测试后汇总失败原因'),
+          row(can('dispatch')&&action(selected.running?'中途补充':'派发任务',()=>submit(selected.running?'steer':'send',{text}),locked||!text.trim()||selected.resting,'solid'),
+            can('control')&&selected.resting&&action('立即唤醒',()=>submit('wake'),locked),
+            can('control')&&selected.running&&action('停止任务',()=>submit('stop'),busy,'negative'),
+            can('control')&&action('同工作区新建',()=>submit('create'),busy)),
+          (can('history')||can('control'))&&h('details',null,h('summary',null,'原生长期目标'),
+            row(can('history')&&action('查看目标',()=>submit('goal_status'),busy),
+              can('control')&&action('暂停目标',()=>submit('goal_pause'),busy),
+              can('control')&&can('dispatch')&&action('恢复目标',()=>submit('goal_resume'),locked||selected.running))),
+          can('watch')&&can('dispatch')&&h('details',null,h('summary',null,'定时唤醒'),
+            note('DSH 运行时生效。忙碌或等待审批时顺延，休息中的持续任务直接恢复。重复复查会消耗额度，直到取消。'),
+            field('多少分钟后',minutes,setMinutes,'15','number',{min:1,max:525600}),
+            h('label',{className:'dog-scope'},h('input',{type:'checkbox',checked:repeat,onChange:e=>setRepeat(e.target.checked)}),'按相同间隔重复'),
+            row(action(selected.next?'替换计划':'安排唤醒',()=>submit('schedule',{text,minutes:Number(minutes),repeat}),busy||!text.trim()),
+              selected.next&&action('取消计划',()=>submit('unschedule'),busy,'negative'))))),
+      can('linux')&&h('div',null,h('hr'),title('Linux 主机'),data.machine?h('div',null,
+        note(data.machine.user+'@'+data.machine.server+':'+data.machine.sshPort),
+        action('查询主机状态',()=>submit('linux_status'),busy),note('回到 Dog 对话即可交代操作。')):note('在「调整权限」中绑定主机。')),
+      result&&h('pre',{className:'dog-code'},result))
+  }
+  const panes={admin:Admin,memory:Memory,profile:Profile,activity:Activity,reminders:Reminders,channels:Channels,wechat:Wechat,qq:QQ,onebot:QQ,frontend:Frontend,computer:Computer,deploy:Deploy}
   return function Panel({view,close,go,alert,busy,...props}){
     const ref=useRef(null)
     const parent=view==='reminders'?'activity':['wechat','qq','onebot','frontend','computer'].includes(view)?'channels':''
@@ -5283,10 +5610,10 @@ function createDogPanels(React,{Dog,icon}){
     return h('aside',{className:'dog-panel',ref,role:'dialog','aria-modal':props.compact,'aria-label':titles[view]},
       h('div',{className:'dog-panel-heading'},parent&&h('button',{type:'button',onClick:()=>go(parent),'aria-label':'返回'+titles[parent]},icon('back')),
         h('h2',null,titles[view]),h('button',{type:'button',onClick:close,'aria-label':'关闭面板'},icon('close'))),
-      h('div',{className:'dog-panel-content',key:view==='memory'?view+props.state.sessionId:view},h(panes[view],{view,close,go,busy,...props})),
+      h('div',{className:'dog-panel-content',key:view==='memory'||view==='admin'?view+props.state.sessionId:view},h(panes[view],{view,close,go,busy,...props})),
       (alert||busy)&&h('div',{className:'dog-panel-info',role:alert?'alert':'status'},alert||'正在处理…'))
   }
 },
-"\n.dog-page{\n  --paper:var(--dsw-alias-bg-layer-1,Canvas);--ink:var(--dsw-alias-label-primary,CanvasText);\n  --dim:color-mix(in srgb,var(--ink) 66%,var(--paper));--muted:color-mix(in srgb,var(--ink) 56%,var(--paper));\n  --hover:color-mix(in srgb,var(--ink) 6%,var(--paper));--thin:color-mix(in srgb,var(--ink) 11%,var(--paper));\n  --line:color-mix(in srgb,var(--ink) 17%,var(--paper));--accent:color-mix(in srgb,#4f65fa 79%,var(--ink));\n  --positive:color-mix(in srgb,#0ca26e 70%,var(--ink));--error:color-mix(in srgb,#e33b43 78%,var(--ink));\n  display:flex;width:100%;height:100%;min-height:0;min-width:0;position:relative;overflow:hidden;\n  line-height:1.55;font-size:14px;color:var(--ink);background:var(--paper);isolation:isolate;\n  text-align:start;-webkit-app-region:no-drag;container-type:inline-size;container-name:dog;\n}\n.dog-page *{box-sizing:border-box;min-width:0}\n.dog-page :where(h1,h2,h3,p,ol){margin:0}\n.dog-page :where(button,input,textarea){color:inherit;font:inherit;background:none;outline-offset:2px;border:0;padding:0}\n.dog-page button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:35px;min-width:35px;padding:6px;cursor:pointer;border-radius:11px;transition:background-color .15s,color .15s,transform .12s}\n.dog-page button:hover:enabled,.dog-page button[aria-expanded=true],.dog-page button[aria-pressed=true]{background:var(--hover)}\n.dog-page button:active:enabled{transform:scale(.97)}\n.dog-page button:disabled{cursor:default;opacity:.48}\n.dog-page :where(button,input,summary,a):focus-visible{outline:2px solid var(--accent)}\n.dog-page :where(input,textarea,p,code){user-select:text}\n.dog-page input,.dog-page textarea{caret-color:var(--accent)}\n.dog-page :where(input,textarea)::placeholder{color:var(--muted)}\n.dog-page svg{display:block;flex-shrink:0}\n.dog-main{display:flex;flex-flow:column;flex:1;height:100%;min-height:0;overflow:hidden;container-type:inline-size;container-name:dogmain}\n.dog-bar{display:flex;align-items:center;padding:10px 19px 8px 16px;min-height:62px;gap:4px;flex-shrink:0;font-size:13px}\n.dog-page .dog-identity{display:flex;gap:9px;padding:4px 9px 4px 6px;min-height:42px;flex-shrink:1}\n.dog-identity strong{font-size:16px;max-width:min(30cqw,210px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;letter-spacing:-.02em}\n.dog-identity>svg:last-child,.dog-page .dog-back{color:var(--dim)}\n.dog-actions{display:flex;align-items:center;gap:3px;margin-left:auto;flex-shrink:0}\n.dog-actions>button{padding:7px 10px;color:var(--dim);position:relative;border-radius:12px}\n.dog-actions>button:hover,.dog-actions>button[aria-expanded=true]{color:var(--ink)}\n.dog-actions .dog-attention:after{content:\"\";width:7px;height:7px;border-radius:50%;background:#f39129;box-shadow:0 0 0 2px var(--paper);position:absolute;top:5px;left:23px}\n.dog-empty{min-height:0;flex:1;overflow-y:auto;display:flex;flex-direction:column;align-items:center;padding:20px 22px clamp(44px,9vh,96px)}\n.dog-welcome{display:flex;flex-flow:column;align-items:center;text-align:center;margin-top:auto;padding-bottom:28px;gap:7px}\n.dog-page .dog-portrait{display:block;border-radius:42%;padding:0}\n.dog-page .dog-portrait:hover:enabled{background:transparent;transform:translateY(-2px)}\n.dog-portrait .dog-art{width:clamp(98px,19vh,153px);height:auto}\n.dog-welcome h1{font-size:clamp(23px,4.3cqw,30px);font-weight:600;line-height:1.32;letter-spacing:-.03em;overflow-wrap:anywhere;margin-top:5px}\n.dog-welcome p{color:var(--dim);font-size:14px;line-height:1.75}\n.dog-empty .dog-foot{margin:0 auto auto;padding:0;width:100%}\n.dog-quick{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;margin-top:17px}\n.dog-page .dog-chip{border:1px solid var(--thin);border-radius:30px;padding:7px 13px;color:var(--dim);font-size:13px}\n.dog-page .dog-chip:hover{color:var(--ink)}\n.dog-conversation{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable both-edges;overflow-anchor:none}\n.dog-messages,.dog-composer{width:min(100%,714px);margin:0 auto}\n.dog-messages{padding:21px 25px 12px;display:flex;flex-direction:column;gap:23px;overflow-wrap:anywhere}\n.dog-message{width:100%;display:flex;gap:12px;align-items:flex-start}\n.dog-message>.dog-art{margin-top:0}\n.dog-message>div{flex:1}\n.dog-message p,.dog-message pre{margin:0;user-select:text;white-space:pre-wrap;line-height:1.78;font-size:15px;word-break:break-word}\n.dog-message pre{background:var(--hover);padding:12px;border-radius:12px;font:13px/1.6 ui-monospace,Consolas,monospace;white-space:pre;overflow:auto;margin:9px 0}\n.dog-message code{background:var(--hover);padding:1px 4px;border-radius:4px;user-select:text}\n.dog-message small{display:block;color:var(--muted);text-align:end;margin:3px 9px 0;font-size:11px}\n.dog-message.user{justify-content:flex-end;align-self:flex-end;max-width:min(85%,575px);width:fit-content}\n.dog-message.user p{background:var(--hover);padding:9px 16px;border-radius:20px}\n.dog-message.live p:last-child:after{display:inline-block;content:\"\";border-radius:50%;width:7px;height:7px;margin-left:4px;vertical-align:2px;background:currentColor;animation:dog-breathe 1s ease-in-out infinite alternate}\n.dog-copy{font-size:12px;color:var(--muted);opacity:0;transition:opacity .15s}\n.dog-message:hover .dog-copy,.dog-copy:focus-within{opacity:1}\n.dog-copy>button{min-height:30px;min-width:30px}\n.dog-more{align-self:center;color:var(--dim);font-size:13px}\n.dog-foot{flex-shrink:0;width:100%;margin:0 auto;padding:8px 24px 20px;position:relative;max-width:762px}\n.dog-composer{border-radius:24px;padding:14px 13px 11px 16px;border:1px solid var(--line);background:var(--paper);box-shadow:0 2px 5px #00000008,0 9px 28px #00000006;transition:border-color .17s,box-shadow .17s}\n.dog-composer:focus-within{border-color:color-mix(in srgb,var(--ink) 34%,var(--paper));box-shadow:0 2px 7px #00000008,0 10px 30px #00000009}\n.dog-composer textarea{display:block;resize:none;width:100%;max-height:min(27vh,180px);margin-bottom:9px;outline:none;line-height:24px;font-size:15px;min-height:39px;padding:2px 4px 0}\n.dog-page .dog-composer textarea:focus-visible{outline:0}\n.dog-controls{display:flex;align-items:center;gap:6px}\n.dog-controls .dog-host{color:var(--dim);font-size:13px;min-height:33px;padding:5px 8px;margin-left:-4px;border-radius:18px}\n.dog-controls .dog-host span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}\n.dog-controls .dog-host:before{width:6px;height:6px;flex-shrink:0;border-radius:50%;display:block;content:\"\";background:var(--muted)}\n.dog-controls .dog-host[data-health=online]:before{background:#16ad77}\n.dog-controls .dog-host[data-health=error]:before{background:var(--error)}\n.dog-controls .dog-count{color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}\n.dog-controls .dog-end{margin-left:auto;display:flex;gap:5px;align-items:center;flex-shrink:0}\n.dog-page .dog-round{height:37px;width:37px;min-width:37px;min-height:37px;padding:0;border-radius:50%}\n.dog-page .dog-dark,.dog-page .dog-btn.solid{color:var(--paper);background:var(--ink);border-color:transparent}\n.dog-page .dog-dark:hover:enabled,.dog-page .dog-btn.solid:hover:enabled{background:color-mix(in srgb,var(--ink) 84%,var(--paper))}\n.dog-page .dog-voice{border-radius:22px;padding:6px 14px;min-height:37px;font-weight:500;font-size:13px}\n.dog-page .dog-up{position:absolute;left:50%;top:-44px;transform:translateX(-50%);box-shadow:0 1px 8px #0001;border:1px solid var(--line);background:var(--paper);border-radius:50%}\n.dog-page .dog-up:active:enabled{transform:translateX(-50%) scale(.96)}\n.dog-progress{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--dim)}\n.dog-progress:before{content:\"\";width:7px;height:7px;display:block;border-radius:50%;background:var(--accent);animation:dog-breathe .9s ease-in-out infinite alternate}\n.dog-progress[data-state=stopped]:before,.dog-progress[data-state=error]:before{animation:none;background:var(--dim)}\n.dog-progress[data-state=error]:before{background:var(--error)}\n.dog-progress button{font-size:inherit;padding:3px 6px;text-align:left}\n.dog-progress .dog-resolution{color:var(--accent);font-weight:500}\n.dog-banner,.dog-panel-info{font-size:13px;color:var(--error);padding:9px 14px;overflow-wrap:anywhere}\n.dog-banner{max-width:710px;margin:0 auto 6px;display:flex;align-items:center;gap:6px}\n.dog-page .dog-banner button{font-size:12px;flex-shrink:0}\n.dog-call{display:flex;flex-flow:column;align-items:center;flex:1;overflow:auto;padding:12px 16px 38px;min-height:0}\n.dog-call-visual{display:grid;place-items:center;position:relative;margin:auto 0 24px;height:clamp(115px,29vh,225px);aspect-ratio:1}\n.dog-call-visual:before,.dog-call-visual:after{position:absolute;content:\"\";inset:0;border-radius:50%;background:color-mix(in srgb,#6b88ed 11%,transparent);transform:scale(calc(1 + var(--level,0) * .24));transition:transform .12s ease-out;z-index:-1}\n.dog-call-visual:after{inset:8%;background:color-mix(in srgb,#739dff 16%,transparent);transform:scale(calc(1 + var(--level,0) * .17))}\n.dog-call-visual .dog-art{width:76%;height:auto}\n.dog-call h2{font-weight:550;letter-spacing:-.02em;font-size:21px;line-height:1.45}\n.dog-call small{color:var(--dim);font-size:12px;margin:7px 0 20px}\n.dog-call-caption{font-size:16px;line-height:1.65;width:min(100%,560px);text-align:center;overflow-wrap:anywhere;min-height:54px;color:var(--dim)}\n.dog-call-buttons{display:flex;align-items:center;justify-content:center;gap:22px;margin-top:auto;padding-top:24px}\n.dog-call-buttons button{width:54px;height:54px;border-radius:50%;background:var(--hover);border:1px solid var(--thin)}\n.dog-call-buttons button[aria-pressed=true]{background:var(--ink);color:var(--paper)}\n.dog-page .dog-hangup,.dog-page .dog-btn.danger{background:#d82e42;color:white;border-color:transparent}\n.dog-page .dog-hangup:hover:enabled,.dog-page .dog-btn.danger:hover:enabled{background:#b12034}\n.dog-page .dog-scrim{position:absolute;inset:0;background:#0004;z-index:2}\n.dog-panel{width:clamp(322px,33cqw,389px);z-index:3;max-width:100%;height:100%;flex-shrink:0;display:flex;flex-direction:column;background:var(--paper);border-left:1px solid var(--thin);animation:dog-slide .19s ease-out}\n.dog-panel[aria-modal=true]{position:absolute;right:0;top:0;width:min(389px,100%);box-shadow:-6px 0 25px #0000000a}\n.dog-panel-heading{display:flex;flex-shrink:0;align-items:center;gap:6px;padding:14px 14px 12px 20px}\n.dog-panel-heading :first-child:is(button){margin-left:-10px}\n.dog-panel-heading h2{font-size:16px;font-weight:600;letter-spacing:-.02em}\n.dog-panel-heading button:last-child{margin-left:auto}\n.dog-panel-content{overflow:auto;padding:3px 21px 24px;flex:1;overscroll-behavior:contain;overflow-wrap:anywhere;font-size:13px}\n.dog-panel-content h3{font-size:14px;margin:20px 0 10px;font-weight:600}\n.dog-panel-content h3:first-child{margin-top:0}\n.dog-panel-content a{display:block;margin-top:14px;text-decoration:none;color:var(--accent)}\n.dog-panel-content hr{height:1px;border:none;background:var(--thin);margin:21px 0 15px}\n.dog-panel-content details{margin:15px 0}\n.dog-panel-content summary{cursor:pointer;color:var(--dim)}\n.dog-note{font-size:13px;line-height:1.7;color:var(--dim);margin:7px 0 14px}\n.dog-row,.dog-group-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}\n.dog-group-title{font-size:14px}\n.dog-group-title small{margin-left:auto}\n.dog-row>.dog-field{flex:1 1 100px}\n.dog-row>.dog-note{margin:0}\n.dog-field{display:block;margin:11px 0;font-size:13px;color:var(--dim)}\n.dog-field input{width:100%;display:block;border:1px solid var(--line);padding:9px 11px;color:var(--ink);border-radius:11px;font-size:14px;margin-top:5px;background:transparent}\n.dog-page .dog-btn{padding:7px 14px;border:1px solid var(--line);border-radius:18px;font-size:13px;font-weight:500;margin:5px 0}\n.dog-page .dog-btn.small{padding:4px 10px;min-height:31px;font-size:12px}\n.dog-page .dog-btn.negative{color:var(--error)}\n.dog-confirm{margin-top:14px}\n.dog-scheduled{padding:13px 0;border-top:1px solid var(--thin)}\n.dog-scheduled p{margin:4px 0}\n.dog-page .dog-channel{display:flex;width:100%;text-align:left;justify-content:flex-start;padding:13px 6px 13px 3px;gap:9px}\n.dog-page .dog-channel-icon{flex-shrink:0;display:grid;place-items:center;width:34px;height:34px;border-radius:12px;background:var(--hover)}\n.dog-channel strong,.dog-channel small{display:block;font-size:14px;font-weight:500}\n.dog-channel small{font-size:12px;font-weight:400;color:var(--dim)}\n.dog-channel>small{margin-left:auto;flex-shrink:0}\n.dog-page .dog-good{color:var(--positive)}\n.dog-channel>svg{color:var(--dim)}\n.dog-qr{display:block;margin:8px auto 16px;width:216px;max-width:100%;border-radius:14px}\n.dog-code{font:12px/1.65 ui-monospace,Consolas,monospace;white-space:pre-wrap;display:block;padding:10px 12px;border-radius:10px;background:var(--hover);overflow-wrap:anywhere;margin:8px 0;user-select:all}\n.dog-avatars{display:flex;gap:12px;padding-bottom:4px}\n.dog-avatars button{border-radius:50%;border:2px solid transparent;padding:5px}\n.dog-avatars button[aria-pressed=true]{border-color:var(--accent)}\n.dog-memory{padding:7px 0;display:flex;align-items:center;gap:7px;border-bottom:1px solid var(--thin);user-select:text}\n.dog-memory button{margin-left:auto;color:var(--dim)}\n.dog-moyuan .dog-group-title{justify-content:space-between;min-height:36px}\n.dog-moyuan .dog-group-title button,.dog-moyuan small{color:var(--dim)}\n.dog-moyuan .dog-group-title small{font-variant-numeric:tabular-nums;font-size:12px}\n.dog-memory-modes{display:grid;grid-template-columns:repeat(3,1fr);padding:3px;border-radius:13px;background:var(--hover);margin:8px 0 10px}\n.dog-page .dog-memory-modes button{color:var(--dim);border-radius:10px}\n.dog-page .dog-memory-modes button[aria-pressed=true]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:0 1px 4px #0001}\n.dog-memory-find{display:flex;align-items:flex-end;gap:8px;margin:3px 0 14px}\n.dog-memory-find .dog-field{flex:1;font-size:0;margin:0}\n.dog-memory-find .dog-btn.small{min-height:40px;margin:0;flex-shrink:0;border-radius:11px}\n.dog-facts{list-style:none;padding:0;margin:0}\n.dog-facts li{padding:12px 0 8px;border-top:1px solid var(--thin)}\n.dog-facts li>p{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font-size:14px;line-height:1.6;margin:0 0 3px}\n.dog-facts li small{font-size:12px}\n.dog-timeline{list-style:none;padding:6px 0 0 7px;margin-bottom:4px}\n.dog-timeline li{position:relative;border-left:1px solid var(--line);padding:0 3px 17px 17px;color:var(--dim)}\n.dog-timeline li:last-child{border-color:transparent;color:var(--ink)}\n.dog-timeline li:before{position:absolute;content:\"\";background:var(--line);top:6px;left:-4px;width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 3px var(--paper)}\n.dog-timeline li:last-child:before{background:var(--accent)}\n.dog-timeline time{font-variant-numeric:tabular-nums;font-size:11px;color:var(--dim);padding-right:7px}\n.dog-panel .dog-request{display:block;white-space:normal;font-size:13px;border-radius:10px;text-align:left;padding:10px 9px;margin:3px 0}\n.dog-panel .dog-request[aria-pressed=true]{background:var(--hover)}\n.dog-panel .dog-request>small{font-size:12px}\n.dog-request{padding:10px 0;border-bottom:1px solid var(--thin);display:block;width:100%;text-align:left}\n.dog-request small{color:var(--dim)}\n.dog-request p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px}\n.dog-panel-info{border-top:1px solid var(--thin);padding:12px 20px}\n.dog-panel-info[role=status]{color:var(--dim)}\n.dog-face,.dog-eyes,.dog-tail{transform-box:fill-box;transform-origin:center}\n.dog-face{animation:dog-tilt 8s ease-in-out infinite}\n.dog-eyes{animation:dog-blink 5.8s linear infinite}\n.dog-tail{transform-origin:12% 75%;animation:dog-wag 3.3s ease-in-out infinite}\n.dog-portrait:hover .dog-tail,.dog-call-visual .dog-tail{animation-duration:1.05s}\n@keyframes dog-tilt{0%,52%,84%,100%{transform:rotate(0)}63%,73%{transform:rotate(-7deg)}}\n@keyframes dog-blink{0%,54%,58%,100%{transform:scaleY(1)}56%{transform:scaleY(.08)}}\n@keyframes dog-wag{0%,32%,100%{transform:rotate(0)}8%,24%{transform:rotate(14deg)}16%{transform:rotate(-12deg)}}\n@keyframes dog-slide{from{transform:translateX(12px);opacity:.45}}\n@keyframes dog-breathe{0%{opacity:.38}100%{opacity:1}}\n@container dogmain (max-width:650px){\n  .dog-actions>button>span,.dog-back{display:none!important}\n  .dog-actions>button{padding:7px;min-width:38px}\n  .dog-bar{padding:8px 12px}\n  .dog-foot{padding:8px 13px 14px}\n  .dog-empty{padding-inline:15px}\n  .dog-quick{gap:6px}\n  .dog-page .dog-chip{padding:7px 11px;font-size:12px}\n  .dog-messages{padding-inline:13px}\n  .dog-copy{opacity:1}\n}\n@container dogmain (max-width:370px){\n  .dog-actions{gap:0}\n  .dog-actions>button{min-width:34px}\n  .dog-page .dog-identity{gap:4px;padding:4px}\n  .dog-controls .dog-host span{max-width:84px}\n  .dog-welcome h1{font-size:22px}\n  .dog-page .dog-chip{padding-inline:9px}\n  .dog-empty{padding-inline:10px}\n}\n@media(prefers-reduced-motion:reduce){\n  .dog-page *,.dog-page :before,.dog-page :after{transition:none!important;animation:none!important}\n  .dog-page .dog-call-visual:before,.dog-page .dog-call-visual:after,.dog-page .dog-portrait:hover:enabled{transform:none}\n}\n",
+"\n.dog-page{\n  --paper:var(--dsw-alias-bg-layer-1,Canvas);--ink:var(--dsw-alias-label-primary,CanvasText);\n  --dim:color-mix(in srgb,var(--ink) 66%,var(--paper));--muted:color-mix(in srgb,var(--ink) 56%,var(--paper));\n  --hover:color-mix(in srgb,var(--ink) 6%,var(--paper));--thin:color-mix(in srgb,var(--ink) 11%,var(--paper));\n  --line:color-mix(in srgb,var(--ink) 17%,var(--paper));--accent:color-mix(in srgb,#4f65fa 79%,var(--ink));\n  --positive:color-mix(in srgb,#0ca26e 70%,var(--ink));--error:color-mix(in srgb,#e33b43 78%,var(--ink));\n  display:flex;width:100%;height:100%;min-height:0;min-width:0;position:relative;overflow:hidden;\n  line-height:1.55;font-size:14px;color:var(--ink);background:var(--paper);isolation:isolate;\n  text-align:start;-webkit-app-region:no-drag;container-type:inline-size;container-name:dog;\n}\n.dog-page *{box-sizing:border-box;min-width:0}\n.dog-page :where(h1,h2,h3,p,ol){margin:0}\n.dog-page :where(button,input,textarea){color:inherit;font:inherit;background:none;outline-offset:2px;border:0;padding:0}\n.dog-page button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:35px;min-width:35px;padding:6px;cursor:pointer;border-radius:11px;transition:background-color .15s,color .15s,transform .12s}\n.dog-page button:hover:enabled,.dog-page button[aria-expanded=true],.dog-page button[aria-pressed=true]{background:var(--hover)}\n.dog-page button:active:enabled{transform:scale(.97)}\n.dog-page button:disabled{cursor:default;opacity:.48}\n.dog-page :where(button,input,summary,a):focus-visible{outline:2px solid var(--accent)}\n.dog-page :where(input,textarea,p,code){user-select:text}\n.dog-page input,.dog-page textarea{caret-color:var(--accent)}\n.dog-page :where(input,textarea)::placeholder{color:var(--muted)}\n.dog-page svg{display:block;flex-shrink:0}\n.dog-main{display:flex;flex-flow:column;flex:1;height:100%;min-height:0;overflow:hidden;container-type:inline-size;container-name:dogmain}\n.dog-bar{display:flex;align-items:center;padding:10px 19px 8px 16px;min-height:62px;gap:4px;flex-shrink:0;font-size:13px}\n.dog-page .dog-identity{display:flex;gap:9px;padding:4px 9px 4px 6px;min-height:42px;flex-shrink:1}\n.dog-identity strong{font-size:16px;max-width:min(30cqw,210px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;letter-spacing:-.02em}\n.dog-identity>svg:last-child,.dog-page .dog-back{color:var(--dim)}\n.dog-actions{display:flex;align-items:center;gap:3px;margin-left:auto;flex-shrink:0}\n.dog-actions>button{padding:7px 10px;color:var(--dim);position:relative;border-radius:12px}\n.dog-actions>button:hover,.dog-actions>button[aria-expanded=true]{color:var(--ink)}\n.dog-actions .dog-attention:after{content:\"\";width:7px;height:7px;border-radius:50%;background:#f39129;box-shadow:0 0 0 2px var(--paper);position:absolute;top:5px;left:23px}\n.dog-empty{min-height:0;flex:1;overflow-y:auto;display:flex;flex-direction:column;align-items:center;padding:20px 22px clamp(44px,9vh,96px)}\n.dog-welcome{display:flex;flex-flow:column;align-items:center;text-align:center;margin-top:auto;padding-bottom:28px;gap:7px}\n.dog-page .dog-portrait{display:block;border-radius:42%;padding:0}\n.dog-page .dog-portrait:hover:enabled{background:transparent;transform:translateY(-2px)}\n.dog-portrait .dog-art{width:clamp(98px,19vh,153px);height:auto}\n.dog-welcome h1{font-size:clamp(23px,4.3cqw,30px);font-weight:600;line-height:1.32;letter-spacing:-.03em;overflow-wrap:anywhere;margin-top:5px}\n.dog-welcome p{color:var(--dim);font-size:14px;line-height:1.75}\n.dog-empty .dog-foot{margin:0 auto auto;padding:0;width:100%}\n.dog-quick{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;margin-top:17px}\n.dog-page .dog-chip{border:1px solid var(--thin);border-radius:30px;padding:7px 13px;color:var(--dim);font-size:13px}\n.dog-page .dog-chip:hover{color:var(--ink)}\n.dog-conversation{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable both-edges;overflow-anchor:none}\n.dog-messages,.dog-composer{width:min(100%,714px);margin:0 auto}\n.dog-messages{padding:21px 25px 12px;display:flex;flex-direction:column;gap:23px;overflow-wrap:anywhere}\n.dog-message{width:100%;display:flex;gap:12px;align-items:flex-start}\n.dog-message>.dog-art{margin-top:0}\n.dog-message>div{flex:1}\n.dog-message p,.dog-message pre{margin:0;user-select:text;white-space:pre-wrap;line-height:1.78;font-size:15px;word-break:break-word}\n.dog-message pre{background:var(--hover);padding:12px;border-radius:12px;font:13px/1.6 ui-monospace,Consolas,monospace;white-space:pre;overflow:auto;margin:9px 0}\n.dog-message code{background:var(--hover);padding:1px 4px;border-radius:4px;user-select:text}\n.dog-message small{display:block;color:var(--muted);text-align:end;margin:3px 9px 0;font-size:11px}\n.dog-message.user{justify-content:flex-end;align-self:flex-end;max-width:min(85%,575px);width:fit-content}\n.dog-message.user p{background:var(--hover);padding:9px 16px;border-radius:20px}\n.dog-message.live p:last-child:after{display:inline-block;content:\"\";border-radius:50%;width:7px;height:7px;margin-left:4px;vertical-align:2px;background:currentColor;animation:dog-breathe 1s ease-in-out infinite alternate}\n.dog-copy{font-size:12px;color:var(--muted);opacity:0;transition:opacity .15s}\n.dog-message:hover .dog-copy,.dog-copy:focus-within{opacity:1}\n.dog-copy>button{min-height:30px;min-width:30px}\n.dog-more{align-self:center;color:var(--dim);font-size:13px}\n.dog-foot{flex-shrink:0;width:100%;margin:0 auto;padding:8px 24px 20px;position:relative;max-width:762px}\n.dog-composer{border-radius:24px;padding:14px 13px 11px 16px;border:1px solid var(--line);background:var(--paper);box-shadow:0 2px 5px #00000008,0 9px 28px #00000006;transition:border-color .17s,box-shadow .17s}\n.dog-composer:focus-within{border-color:color-mix(in srgb,var(--ink) 34%,var(--paper));box-shadow:0 2px 7px #00000008,0 10px 30px #00000009}\n.dog-composer textarea{display:block;resize:none;width:100%;max-height:min(27vh,180px);margin-bottom:9px;outline:none;line-height:24px;font-size:15px;min-height:39px;padding:2px 4px 0}\n.dog-page .dog-composer textarea:focus-visible{outline:0}\n.dog-controls{display:flex;align-items:center;gap:6px}\n.dog-controls .dog-host{color:var(--dim);font-size:13px;min-height:33px;padding:5px 8px;margin-left:-4px;border-radius:18px}\n.dog-controls .dog-host span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}\n.dog-controls .dog-host:before{width:6px;height:6px;flex-shrink:0;border-radius:50%;display:block;content:\"\";background:var(--muted)}\n.dog-controls .dog-host[data-health=online]:before{background:#16ad77}\n.dog-controls .dog-host[data-health=error]:before{background:var(--error)}\n.dog-controls .dog-count{color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}\n.dog-controls .dog-end{margin-left:auto;display:flex;gap:5px;align-items:center;flex-shrink:0}\n.dog-page .dog-round{height:37px;width:37px;min-width:37px;min-height:37px;padding:0;border-radius:50%}\n.dog-page .dog-dark,.dog-page .dog-btn.solid{color:var(--paper);background:var(--ink);border-color:transparent}\n.dog-page .dog-dark:hover:enabled,.dog-page .dog-btn.solid:hover:enabled{background:color-mix(in srgb,var(--ink) 84%,var(--paper))}\n.dog-page .dog-voice{border-radius:22px;padding:6px 14px;min-height:37px;font-weight:500;font-size:13px}\n.dog-page .dog-up{position:absolute;left:50%;top:-44px;transform:translateX(-50%);box-shadow:0 1px 8px #0001;border:1px solid var(--line);background:var(--paper);border-radius:50%}\n.dog-page .dog-up:active:enabled{transform:translateX(-50%) scale(.96)}\n.dog-progress{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--dim)}\n.dog-progress:before{content:\"\";width:7px;height:7px;display:block;border-radius:50%;background:var(--accent);animation:dog-breathe .9s ease-in-out infinite alternate}\n.dog-progress[data-state=stopped]:before,.dog-progress[data-state=error]:before{animation:none;background:var(--dim)}\n.dog-progress[data-state=error]:before{background:var(--error)}\n.dog-progress button{font-size:inherit;padding:3px 6px;text-align:left}\n.dog-progress .dog-resolution{color:var(--accent);font-weight:500}\n.dog-banner,.dog-panel-info{font-size:13px;color:var(--error);padding:9px 14px;overflow-wrap:anywhere}\n.dog-banner{max-width:710px;margin:0 auto 6px;display:flex;align-items:center;gap:6px}\n.dog-page .dog-banner button{font-size:12px;flex-shrink:0}\n.dog-call{display:flex;flex-flow:column;align-items:center;flex:1;overflow:auto;padding:12px 16px 38px;min-height:0}\n.dog-call-visual{display:grid;place-items:center;position:relative;margin:auto 0 24px;height:clamp(115px,29vh,225px);aspect-ratio:1}\n.dog-call-visual:before,.dog-call-visual:after{position:absolute;content:\"\";inset:0;border-radius:50%;background:color-mix(in srgb,#6b88ed 11%,transparent);transform:scale(calc(1 + var(--level,0) * .24));transition:transform .12s ease-out;z-index:-1}\n.dog-call-visual:after{inset:8%;background:color-mix(in srgb,#739dff 16%,transparent);transform:scale(calc(1 + var(--level,0) * .17))}\n.dog-call-visual .dog-art{width:76%;height:auto}\n.dog-call h2{font-weight:550;letter-spacing:-.02em;font-size:21px;line-height:1.45}\n.dog-call small{color:var(--dim);font-size:12px;margin:7px 0 20px}\n.dog-call-caption{font-size:16px;line-height:1.65;width:min(100%,560px);text-align:center;overflow-wrap:anywhere;min-height:54px;color:var(--dim)}\n.dog-call-buttons{display:flex;align-items:center;justify-content:center;gap:22px;margin-top:auto;padding-top:24px}\n.dog-call-buttons button{width:54px;height:54px;border-radius:50%;background:var(--hover);border:1px solid var(--thin)}\n.dog-call-buttons button[aria-pressed=true]{background:var(--ink);color:var(--paper)}\n.dog-page .dog-hangup,.dog-page .dog-btn.danger{background:#d82e42;color:white;border-color:transparent}\n.dog-page .dog-hangup:hover:enabled,.dog-page .dog-btn.danger:hover:enabled{background:#b12034}\n.dog-page .dog-scrim{position:absolute;inset:0;background:#0004;z-index:2}\n.dog-panel{width:clamp(322px,33cqw,389px);z-index:3;max-width:100%;height:100%;flex-shrink:0;display:flex;flex-direction:column;background:var(--paper);border-left:1px solid var(--thin);animation:dog-slide .19s ease-out}\n.dog-panel[aria-modal=true]{position:absolute;right:0;top:0;width:min(389px,100%);box-shadow:-6px 0 25px #0000000a}\n.dog-panel-heading{display:flex;flex-shrink:0;align-items:center;gap:6px;padding:14px 14px 12px 20px}\n.dog-panel-heading :first-child:is(button){margin-left:-10px}\n.dog-panel-heading h2{font-size:16px;font-weight:600;letter-spacing:-.02em}\n.dog-panel-heading button:last-child{margin-left:auto}\n.dog-panel-content{overflow:auto;padding:3px 21px 24px;flex:1;overscroll-behavior:contain;overflow-wrap:anywhere;font-size:13px}\n.dog-panel-content h3{font-size:14px;margin:20px 0 10px;font-weight:600}\n.dog-panel-content h3:first-child{margin-top:0}\n.dog-panel-content a{display:block;margin-top:14px;text-decoration:none;color:var(--accent)}\n.dog-panel-content hr{height:1px;border:none;background:var(--thin);margin:21px 0 15px}\n.dog-panel-content details{margin:15px 0}\n.dog-panel-content summary{cursor:pointer;color:var(--dim)}\n.dog-note{font-size:13px;line-height:1.7;color:var(--dim);margin:7px 0 14px}\n.dog-row,.dog-group-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}\n.dog-group-title{font-size:14px}\n.dog-group-title small{margin-left:auto}\n.dog-row>.dog-field{flex:1 1 100px}\n.dog-row>.dog-note{margin:0}\n.dog-field{display:block;margin:11px 0;font-size:13px;color:var(--dim)}\n.dog-field input{width:100%;display:block;border:1px solid var(--line);padding:9px 11px;color:var(--ink);border-radius:11px;font-size:14px;margin-top:5px;background:transparent}\n.dog-page .dog-btn{padding:7px 14px;border:1px solid var(--line);border-radius:18px;font-size:13px;font-weight:500;margin:5px 0}\n.dog-page .dog-btn.small{padding:4px 10px;min-height:31px;font-size:12px}\n.dog-page .dog-btn.negative{color:var(--error)}\n.dog-confirm{margin-top:14px}\n.dog-scheduled{padding:13px 0;border-top:1px solid var(--thin)}\n.dog-scheduled p{margin:4px 0}\n.dog-page .dog-channel{display:flex;width:100%;text-align:left;justify-content:flex-start;padding:13px 6px 13px 3px;gap:9px}\n.dog-page .dog-channel-icon{flex-shrink:0;display:grid;place-items:center;width:34px;height:34px;border-radius:12px;background:var(--hover)}\n.dog-channel strong,.dog-channel small{display:block;font-size:14px;font-weight:500}\n.dog-channel small{font-size:12px;font-weight:400;color:var(--dim)}\n.dog-channel>small{margin-left:auto;flex-shrink:0}\n.dog-page .dog-good{color:var(--positive)}\n.dog-channel>svg{color:var(--dim)}\n.dog-qr{display:block;margin:8px auto 16px;width:216px;max-width:100%;border-radius:14px}\n.dog-code{font:12px/1.65 ui-monospace,Consolas,monospace;white-space:pre-wrap;display:block;padding:10px 12px;border-radius:10px;background:var(--hover);overflow-wrap:anywhere;margin:8px 0;user-select:all}\n.dog-avatars{display:flex;gap:12px;padding-bottom:4px}\n.dog-avatars button{border-radius:50%;border:2px solid transparent;padding:5px}\n.dog-avatars button[aria-pressed=true]{border-color:var(--accent)}\n.dog-memory{padding:7px 0;display:flex;align-items:center;gap:7px;border-bottom:1px solid var(--thin);user-select:text}\n.dog-memory button{margin-left:auto;color:var(--dim)}\n.dog-moyuan .dog-group-title{justify-content:space-between;min-height:36px}\n.dog-moyuan .dog-group-title button,.dog-moyuan small{color:var(--dim)}\n.dog-moyuan .dog-group-title small{font-variant-numeric:tabular-nums;font-size:12px}\n.dog-memory-modes{display:grid;grid-template-columns:repeat(3,1fr);padding:3px;border-radius:13px;background:var(--hover);margin:8px 0 10px}\n.dog-page .dog-memory-modes button{color:var(--dim);border-radius:10px}\n.dog-page .dog-memory-modes button[aria-pressed=true]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:0 1px 4px #0001}\n.dog-memory-find{display:flex;align-items:flex-end;gap:8px;margin:3px 0 14px}\n.dog-memory-find .dog-field{flex:1;font-size:0;margin:0}\n.dog-memory-find .dog-btn.small{min-height:40px;margin:0;flex-shrink:0;border-radius:11px}\n.dog-facts{list-style:none;padding:0;margin:0}\n.dog-facts li{padding:12px 0 8px;border-top:1px solid var(--thin)}\n.dog-facts li>p{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font-size:14px;line-height:1.6;margin:0 0 3px}\n.dog-facts li small{font-size:12px}\n.dog-timeline{list-style:none;padding:6px 0 0 7px;margin-bottom:4px}\n.dog-timeline li{position:relative;border-left:1px solid var(--line);padding:0 3px 17px 17px;color:var(--dim)}\n.dog-timeline li:last-child{border-color:transparent;color:var(--ink)}\n.dog-timeline li:before{position:absolute;content:\"\";background:var(--line);top:6px;left:-4px;width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 3px var(--paper)}\n.dog-timeline li:last-child:before{background:var(--accent)}\n.dog-timeline time{font-variant-numeric:tabular-nums;font-size:11px;color:var(--dim);padding-right:7px}\n.dog-panel .dog-request{display:block;white-space:normal;font-size:13px;border-radius:10px;text-align:left;padding:10px 9px;margin:3px 0}\n.dog-panel .dog-request[aria-pressed=true]{background:var(--hover)}\n.dog-panel .dog-request>small{font-size:12px}\n.dog-request{padding:10px 0;border-bottom:1px solid var(--thin);display:block;width:100%;text-align:left}\n.dog-request small{color:var(--dim)}\n.dog-request p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px}\n.dog-panel-info{border-top:1px solid var(--thin);padding:12px 20px}\n.dog-panel-info[role=status]{color:var(--dim)}\n.dog-face,.dog-eyes,.dog-tail{transform-box:fill-box;transform-origin:center}\n.dog-face{animation:dog-tilt 8s ease-in-out infinite}\n.dog-eyes{animation:dog-blink 5.8s linear infinite}\n.dog-tail{transform-origin:12% 75%;animation:dog-wag 3.3s ease-in-out infinite}\n.dog-portrait:hover .dog-tail,.dog-call-visual .dog-tail{animation-duration:1.05s}\n@keyframes dog-tilt{0%,52%,84%,100%{transform:rotate(0)}63%,73%{transform:rotate(-7deg)}}\n@keyframes dog-blink{0%,54%,58%,100%{transform:scaleY(1)}56%{transform:scaleY(.08)}}\n@keyframes dog-wag{0%,32%,100%{transform:rotate(0)}8%,24%{transform:rotate(14deg)}16%{transform:rotate(-12deg)}}\n@keyframes dog-slide{from{transform:translateX(12px);opacity:.45}}\n@keyframes dog-breathe{0%{opacity:.38}100%{opacity:1}}\n@container dogmain (max-width:650px){\n  .dog-actions>button>span,.dog-back{display:none!important}\n  .dog-actions>button{padding:7px;min-width:38px}\n  .dog-bar{padding:8px 12px}\n  .dog-foot{padding:8px 13px 14px}\n  .dog-empty{padding-inline:15px}\n  .dog-quick{gap:6px}\n  .dog-page .dog-chip{padding:7px 11px;font-size:12px}\n  .dog-messages{padding-inline:13px}\n  .dog-copy{opacity:1}\n}\n@container dogmain (max-width:370px){\n  .dog-identity strong{max-width:14cqw}\n  .dog-identity>svg:last-child{display:none}\n  .dog-actions{gap:0}\n  .dog-actions>button{min-width:34px}\n  .dog-page .dog-identity{gap:4px;padding:4px}\n  .dog-controls .dog-host span{max-width:84px}\n  .dog-welcome h1{font-size:22px}\n  .dog-page .dog-chip{padding-inline:9px}\n  .dog-empty{padding-inline:10px}\n}\n.dog-scope{display:flex;align-items:center;gap:10px;min-height:42px;cursor:pointer}\n.dog-scope input{width:17px;height:17px;accent-color:var(--accent)}\n.dog-session-list{max-height:230px;overflow:auto;overscroll-behavior:contain;margin-bottom:14px}\n.dog-session-list button{display:flex;flex-direction:column;text-align:left;gap:4px;width:100%;padding:10px;border-radius:12px;overflow-wrap:anywhere}\n.dog-session-list button:hover,.dog-session-list [aria-pressed=true]{background:color-mix(in srgb,var(--accent) 11%,transparent)}\n.dog-session-list small{color:var(--dim);font-variant-numeric:tabular-nums}\n.dog-session-list strong{font-weight:600}\n.dog-session-list button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}\n@media(prefers-reduced-motion:reduce){\n  .dog-page *,.dog-page :before,.dog-page :after{transition:none!important;animation:none!important}\n  .dog-page .dog-call-visual:before,.dog-page .dog-call-visual:after,.dog-page .dog-portrait:hover:enabled{transform:none}\n}\n",
 {"letters":"M2 34 8.1 6H24C34.1 6 38.2 11.2 36.1 20.6 34.2 29.1 28.1 34 18.1 34ZM12.3 27.5H18.2C23.3 27.5 26.2 25.2 27.3 20 28.5 14.8 26.5 12.5 21.4 12.5H15.6ZM37 34 38.4 27.3H55.5C57.5 27.3 58.6 26.6 58.9 25.3 59.2 24 58.5 23.4 56.7 23.2L47 22.5C41.6 22.1 39 19.4 40 14.4 41.2 8.7 45.5 6 52.7 6H72L66.1 12.7H51.7C49.9 12.7 48.9 13.4 48.6 14.6 48.4 15.8 49.1 16.5 51 16.7L60.6 17.4C66.6 17.9 68.5 20.8 67.5 25.5 66.2 31.4 61.8 34 55.1 34ZM69.5 34 75.6 6H84.6L82.3 16.5H94.3L96.6 6H105.6L99.5 34H90.5L92.8 23.5H80.8L78.5 34Z","accent":"M116 20a4.9 4.9 0 1 1-9.8 0 4.9 4.9 0 1 1 9.8 0M122 6H133L139.1 16.6 130.9 22.9ZM135.2 27 143.3 20.7 151 34H140.1ZM113 37Q132 16.1 148 6H159Q139.6 18.3 123.9 34Z"}
 )

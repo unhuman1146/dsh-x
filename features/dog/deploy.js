@@ -6,6 +6,7 @@ import {Duplex} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
 import {check,DogError,json,portNumber,requestSignal,secret} from './common.js'
 import {modelConfig} from './cloud-runtime.js'
+import {corePackages} from './core-release.js'
 import {linuxCore} from './cloud-core.js'
 
 // The only files transferred. No checkout, .env, home directory, transcript,
@@ -17,12 +18,13 @@ export const files=[
   'companion/store','companion/schedule','companion/questions',
 ]
 const dockerfile=[
-  'FROM node:24-alpine',
+  'ARG DOG_NODE=node:24-alpine',
+  'FROM ${DOG_NODE}',
   'WORKDIR /app',
   'RUN mkdir -p /data && chown node:node /data',
-  'COPY package.json ./',
+  'COPY --chmod=0444 package.json ./',
   'RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force',
-  'COPY features ./features',
+  'COPY --chown=node:node features ./features',
   'USER node',
   'CMD ["node","features/dog/cloud-entry.js"]',
 ].join('\n')+'\n'
@@ -40,7 +42,7 @@ export function targetConfig(input){
 export function sshArgs(target,forward=false){
   const {server,user,sshPort,port}=targetConfig(target)
   return ['-T','-p',String(sshPort),'-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
-    '-o','ConnectTimeout=12','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3',
+    '-o','ConnectTimeout=35','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=6',
     '-o','ForwardAgent=no','-o','ForwardX11=no','-o','ClearAllForwardings=yes',
     ...(forward?['-W','127.0.0.1:'+port]:[]),user+'@'+server]
 }
@@ -51,6 +53,8 @@ const probe=[
   'command -v docker >/dev/null && docker info >/dev/null 2>&1 || exit 62',
   'command -v base64 >/dev/null || exit 63',
   'case "$(uname -m)" in x86_64) echo DOG_ARCH_x64;; aarch64|arm64) echo DOG_ARCH_arm64;; esac',
+  ...corePackages.filter(p=>p.platform.startsWith('linux-')).map(({binaryHash:h})=>
+    'if test -f "$HOME/.cache/dsh-x-dog/'+h+'" && (cd "$HOME/.cache/dsh-x-dog" && echo "'+h+'  '+h+'" | sha256sum -c - >/dev/null); then echo DOG_CORE_'+h+'; fi'),
   'if test -c /dev/kvm && test -w /dev/kvm && test -r /dev/kvm; then echo DOG_KVM_ACCESS; else echo DOG_NO_KVM; fi',
 ].join('\n')
 
@@ -70,11 +74,11 @@ function instance(profile){
   check(/^[0-9a-f]{16}$/.test(profile.id),'云端实例编号无效。')
   return 'dsh-x-dog-'+profile.id
 }
-export async function deployment(profile,model,core){
+export async function deployment(profile,model,core,cached=[]){
   const name=instance(profile)
   const {port}=targetConfig(profile)
   const context={'Dockerfile':dockerfile,'package.json':JSON.stringify({
-    type:'module',private:true,dependencies:{qrcode:'1.5.4',ws:'8.23.4'},
+    type:'module',private:true,dependencies:{qrcode:'1.5.4',ws:'8.23.4',react:'18.3.1','react-dom':'18.3.1'},
   })}
   for(const file of files)context['features/'+file+'.js']=await readFile(new URL('../'+file+'.js',import.meta.url))
   if(core){
@@ -91,12 +95,17 @@ export async function deployment(profile,model,core){
   const data=Object.values(context).map(content=>Buffer.from(content).toString('base64'))
   const transfer=[]
   if(core){
-    const encoded=core.bytes.toString('base64')
-    data.push(encoded)
-    // Don't put the entire program in a shell variable or an argument.
-    transfer.push('head -c '+encoded.length+' | base64 -d > moyuan-core || exit 68',
-      'IFS= read -r tail; test -z "$tail" || exit 68',
-      'echo "'+createHash('sha256').update(core.bytes).digest('hex')+'  moyuan-core" | sha256sum -c - >/dev/null || exit 68')
+    const hash=createHash('sha256').update(core.bytes).digest('hex')
+    if(cached.includes(hash)){
+      transfer.push('cp "$HOME/.cache/dsh-x-dog/'+hash+'" moyuan-core || exit 68')
+    }else{
+      const encoded=core.bytes.toString('base64')
+      data.push(encoded)
+      // Don't put the entire program in a shell variable or an argument.
+      transfer.push('head -c '+encoded.length+' | base64 -d > moyuan-core || exit 68',
+        'IFS= read -r tail; test -z "$tail" || exit 68')
+    }
+    transfer.push('echo "'+hash+'  moyuan-core" | sha256sum -c - >/dev/null || exit 68')
   }
   // Keep config in stdin only. It is sent to the restricted data volume
   // *after* the image build, so no layer, build log or process argument has it.
@@ -106,6 +115,8 @@ export async function deployment(profile,model,core){
     probe,
     'umask 077',
     'name='+name,
+    'mkdir -p "$HOME/.cache/dsh-x-dog"',
+    'if command -v flock >/dev/null; then exec 9>"$HOME/.cache/dsh-x-dog/$name.lock" && flock -w 150 9 || exit 66; fi',
     'if docker container inspect "$name" >/dev/null 2>&1; then docker start "$name" >/dev/null; exit 0; fi',
     'if command -v ss >/dev/null && ss -H -ltn "sport = :'+port+'" | grep -q .; then exit 67; fi',
     'work=$(mktemp -d)',
@@ -115,7 +126,12 @@ export async function deployment(profile,model,core){
     ...Object.keys(context).map(file=>'IFS= read -r data; printf %s "$data" | base64 -d > '+file),
     ...transfer,
     'IFS= read -r settings',
-    'docker build --quiet --tag "$name" . </dev/null >/dev/null || exit 64',
+    'base=node:24-alpine',
+    'if ! docker image inspect "$base" >/dev/null 2>&1 && ! docker pull "$base" </dev/null >/dev/null 2>&1; then',
+    '  base=public.ecr.aws/docker/library/node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f',
+    '  docker pull "$base" </dev/null >/dev/null || exit 64',
+    'fi',
+    'docker build --quiet --build-arg "DOG_NODE=$base" --tag "$name" . </dev/null >/dev/null || exit 64',
     'if ! docker volume inspect "$name-data" >/dev/null 2>&1; then',
     '  printf %s "$settings" | base64 -d | docker run --rm -i --network=none --read-only --cap-drop ALL -v "$name-data:/data" "$name" node features/dog/cloud-entry.js init || exit 65',
     'fi',
@@ -127,12 +143,17 @@ export async function deployment(profile,model,core){
 
 function run(target,command,data,signal){
   return new Promise((resolve,reject)=>{
-    const proc=spawn('ssh',[...sshArgs(target),command],{windowsHide:true,shell:false,signal,stdio:['pipe','pipe','ignore']})
+    const proc=spawn('ssh',[...(data?['-C']:[]),...sshArgs(target),command],{windowsHide:true,shell:false,signal,stdio:['pipe','pipe','ignore']})
     let out=''
     proc.stdout.on('data',buf=>{if(out.length<4096)out+=buf.toString()})
     proc.stdin.on('error',()=>{})
     proc.once('error',e=>reject(new DogError(e.code==='ENOENT'?'本机缺少 OpenSSH 客户端。':'SSH 操作已取消或超时，请检查实例状态。',503)))
-    proc.once('close',code=>code===0?resolve(out):reject(new DogError(failures[code]||'云主机未能完成操作，请检查 SSH 和 Docker。',502)))
+    proc.once('close',code=>{
+      if(code===0)return resolve(out)
+      const error=new DogError(failures[code]||'云主机未能完成操作，请检查 SSH 和 Docker。',502)
+      error.sshExit=code
+      reject(error)
+    })
     proc.stdin.end(data)
   })
 }
@@ -178,10 +199,11 @@ export class Deployment {
   }
   async test(input){
     const target=targetConfig(input)
-    const out=await this.execute(target,shell(probe),'',AbortSignal.any([this.life.signal,AbortSignal.timeout(25000)]))
+    const out=await this.execute(target,shell(probe),'',AbortSignal.any([this.life.signal,AbortSignal.timeout(55000)]))
     check(/DOG_(NO_KVM|KVM_ACCESS)/.test(out),'未收到云端环境检查结果。',502)
     const arch=/^DOG_ARCH_(x64|arm64)\r?$/m.exec(out)?.[1]
-    return {kvm:out.includes('DOG_KVM_ACCESS'),...(arch?{arch}:{})}
+    const cached=Array.from(out.matchAll(/^DOG_CORE_([a-f0-9]{64})\r?$/gm),m=>m[1])
+    return {kvm:out.includes('DOG_KVM_ACCESS'),...(arch?{arch}:{}),...(cached.length?{cached}:{})}
   }
   async action(route,body){
     if(route==='/status')return this.status()
@@ -194,21 +216,43 @@ export class Deployment {
     let signal=AbortSignal.any([this.life.signal,AbortSignal.timeout(300000)])
     this.phase='working'
     try{
+      if(route==='/attach'){
+        check(!profile,'请先解除当前实例的管理。',409)
+        const target=targetConfig(body)
+        const id=body.id
+        check(typeof id==='string'&&/^[a-f0-9]{16}$/.test(id),'请填写 16 位云端实例编号。')
+        // Return only the management grant over the authenticated SSH channel.
+        // Never extract the model key or print the response in the UI.
+        const script="const {admin,port,model}=require('/data/config.json');console.log(JSON.stringify({admin,port,model:model.model}))"
+        const out=await this.execute(target,shell('docker exec '+instance({id})+' node -e "'+script+'"'),'',signal)
+        let row
+        try{row=JSON.parse(out)}catch{}
+        check(typeof row?.admin==='string'&&/^[A-Za-z0-9_-]{43}$/.test(row.admin)&&row.port===target.port&&typeof row.model==='string','请检查实例编号和管理端口。')
+        profile={...target,id,admin:row.admin,model:row.model,phase:'ready'}
+        await this.verify(profile,signal)
+        await this.store.change(s=>{check(!s.cloudDog,'已有实例。',409);s.cloudDog=profile})
+        return {...this.status(),phase:'ready'}
+      }
       if(route==='/install'){
         const target=targetConfig(body)
-        const model=modelConfig(body)
+        const model=body.deferModel===true?{pending:true,model:'待配置'}:modelConfig(body)
         check(!profile||profile.phase==='unverified'&&Object.entries(target).every(([key,v])=>profile[key]===v),'已配置其他实例，请先解除管理。',409)
         profile=profile||{...target,id:randomBytes(8).toString('hex'),admin:secret(),model:model.model,phase:'unverified'}
         this.phase='checking'
-        const {arch}=await this.test(target)
+        const {arch,cached}=await this.test(target)
         const core=await linuxCore(arch)
-        const {command,data}=await deployment(profile,model,core)
+        const {command,data}=await deployment(profile,model,core,cached)
         await this.store.change(s=>{s.cloudDog=profile})
         this.phase='building'
         // Allow for the verified static program on a slow uplink. Keep
         // control requests and deployments without a binary on their old limit.
         if(core)signal=AbortSignal.any([this.life.signal,AbortSignal.timeout(900000)])
-        await this.execute(profile,command,data,signal)
+        try{await this.execute(profile,command,data,signal)}
+        catch(error){
+          if(error.sshExit!==255||signal.aborted)throw error
+          // Reuse the original identity and volume after a broken NAT connection.
+          await this.execute(profile,command,data,signal)
+        }
       }else{
         check(profile&&profile.id===body.id,'请先选择云实例。',409)
         if(route==='/detach'){
@@ -219,7 +263,7 @@ export class Deployment {
         if(route==='/configure'){
           check(profile.phase==='ready','请先启动云端 Dog。',409)
           const model=modelConfig(body)
-          const response=await this.transport(profile,route,{baseUrl:body.baseUrl,model:model.model,key:model.key},AbortSignal.any([signal,AbortSignal.timeout(25000)]))
+          const response=await this.transport(profile,route,{baseUrl:body.baseUrl,model:model.model,key:model.key},AbortSignal.any([signal,AbortSignal.timeout(48000)]))
           let result=''
           for await(const part of response)result+=part
           check(response.statusCode===200&&JSON.parse(result).ok,'无法修改模型，请检查云端状态并等当前对话结束。',409)
@@ -244,7 +288,7 @@ export class Deployment {
   async verify(profile,signal){
     for(let i=0;i<3;i++){
       try{
-        const response=await this.transport(profile,'/status',{},AbortSignal.any([signal,AbortSignal.timeout(18000)]))
+        const response=await this.transport(profile,'/status',{},AbortSignal.any([signal,AbortSignal.timeout(42000)]))
         let value=''
         for await(const part of response){
           if(value.length>128000)throw new Error()
@@ -257,6 +301,7 @@ export class Deployment {
     throw new DogError('尚未确认云端在线。请检查管理端口、容器状态与 SSH 转发，再点「检查连接」。',503)
   }
   async proxy(route,body,res){
+    check(!route.startsWith('/admin'),'DSH 管理仅在本机提供。',403)
     check(route!=='/configure','请通过部署设置更换模型。',403)
     const profile=this.store.value.cloudDog
     check(profile&&profile.phase==='ready','请先部署或重新连接云端 Dog。',409)

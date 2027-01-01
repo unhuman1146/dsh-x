@@ -170,5 +170,10 @@ export function apply(ctx, legacyTeams = createLegacyTeams()) {
 
     host.effect(() => host.webServer.register({ kind: 'prefix', path: ROUTE, handler }), 'dsh-x: persistent status and controls')
   })
-  return id => active?.status(id).state ?? null
+  const state=id => active?.status(id).state ?? null
+  state.wake=id=>{
+    if(!active)throw new Error('持续模式尚未就绪。')
+    active.wake(id)
+  }
+  return state
 }

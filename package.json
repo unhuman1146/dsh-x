@@ -1,6 +1,6 @@
 {
   "name": "dsh-x",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "在 DeepSeek Harness 输入框里搜索模型、滑动调节推理强度，按 Tab 采纳下一步建议。用 Ultra 分工、用 ∞ 跟进长任务，通过 Token 热力图和额度环查看用量。另含项目实践指南、UI Craft 和可选的 Dog 助手。",
   "repository": {"type": "git", "url": "git+https://github.com/unhuman1146/dsh-x.git"},
   "homepage": "https://github.com/unhuman1146/dsh-x#readme",

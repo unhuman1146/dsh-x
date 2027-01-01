@@ -122,6 +122,7 @@ export class CloudSession {
   async resolveAgent(id){return id===this.id?{agent:{session:this}}:{}}
   async prompt(request,signal){
     signal?.throwIfAborted()
+    check(!this.config.pending,'请先在部署中配置云端模型。',409)
     check(request.sessionId===this.id&&!this.closed&&!this.error,'云端会话不可用。',503)
     if(this.ids.has(request.requestId)||this.current===request.requestId||this.queue.some(r=>r.requestId===request.requestId))return {accepted:true}
     check(this.queue.length<12,'云端消息队列已满。',429)
@@ -226,6 +227,7 @@ export async function createCloud(dir,config,send,options={}){
         res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'})
         return res.end(JSON.stringify({ok:true}))
       }
+      if(req.url==='/send')check(!config.model.pending,'请先在部署中配置云端模型。',409)
       await dog.handle(req.url,body,res)
     }catch(e){failure(res,e)}
   })

@@ -1,6 +1,6 @@
 export function createDogPanels(React,{Dog,icon}){
   const {createElement:h,useState,useEffect,useRef}=React
-  const titles={memory:'墨渊记忆',profile:'自定义',activity:'活动',reminders:'定时提醒',channels:'连接应用',wechat:'微信',onebot:'个人 QQ',qq:'QQ 官方机器人',frontend:'自写前端',computer:'电脑操作',deploy:'部署与运行'}
+  const titles={admin:'DSH 管理',memory:'墨渊记忆',profile:'自定义',activity:'活动',reminders:'定时提醒',channels:'连接应用',wechat:'微信',onebot:'个人 QQ',qq:'QQ 官方机器人',frontend:'自写前端',computer:'电脑操作',deploy:'部署与运行'}
   const phases={connecting:'连接中',online:'已连接',reconnecting:'正在重连','delivery-delayed':'发送失败',error:'连接失败','login-expired':'授权已过期'}
   const note=text=>h('p',{className:'dog-note'},text)
   const title=text=>h('h3',null,text)
@@ -257,34 +257,35 @@ export function createDogPanels(React,{Dog,icon}){
         h('small',null,[row.source,time(row.time,true),({done:'已完成',error:'已中断',stopped:'已停止'})[row.phase]||'进行中'].filter(Boolean).join(' · ')),
         h('p',null,row.title))))
   }
-  function Deploy({cloud,remote,state,busy,deploy,local,switchTo}){
+  function Deploy({standalone,cloud,remote,state,busy,deploy,local,switchTo}){
+    const [existing,setExisting]=useState(''),[later,defer]=useState(false)
     const [form,edit]=useState({server:cloud.server||'',user:cloud.user||'',sshPort:String(cloud.sshPort||22),port:String(cloud.port||18788),
       baseUrl:'https://api.deepseek.com',model:cloud.model||'deepseek-flash',key:''})
     const [checked,setChecked]=useState(null),[confirm,setConfirm]=useState(''),[saved,setSaved]=useState(false)
     useEffect(()=>{
-      if(cloud.id)edit(prev=>({...prev,server:cloud.server,user:cloud.user,sshPort:String(cloud.sshPort),port:String(cloud.port),model:cloud.model,
+      if(cloud.id)edit(prev=>({...prev,server:cloud.server,user:cloud.user,sshPort:String(cloud.sshPort),port:String(cloud.port),model:cloud.model==='待配置'?'':cloud.model,
         baseUrl:cloud.phase==='ready'?'':prev.baseUrl,key:''}))
     },[cloud.id,cloud.model])
     const input=(key,label,placeholder,type,opts)=>field(label,form[key],value=>{edit({...form,[key]:value});setChecked(null);setSaved(false)},placeholder,type,opts)
     const configured=!!cloud.id,ready=cloud.phase==='ready',stopped=cloud.phase==='stopped'
     const target={user:form.user,server:form.server,sshPort:form.sshPort,port:form.port}
     return h('div',null,
-      h('div',{className:'dog-group-title'},icon('desktop'),h('strong',null,'本机运行'),!remote&&state.sessionId&&h('small',{className:'dog-good'},'当前')),
+      !standalone&&h(React.Fragment,null,h('div',{className:'dog-group-title'},icon('desktop'),h('strong',null,'本机运行'),!remote&&state.sessionId&&h('small',{className:'dog-good'},'当前')),
       note('沿用 DSH 的模型、工作区与审批。退出 DSH 后暂停。'),
       remote?action('切换到本机',()=>switchTo(false),busy):!state.sessionId?action('一键本机部署',local,busy,'solid'):null,
-      h('hr'),h('div',{className:'dog-group-title'},icon('cloud'),h('strong',null,'我的云主机'),remote&&h('small',{className:'dog-good'},'当前')),
+      h('hr')),h('div',{className:'dog-group-title'},icon('cloud'),h('strong',null,standalone?'独立运行 · SSH':'我的云主机'),remote&&h('small',{className:'dog-good'},'当前')),
       note('Linux · SSH · Docker。云端独立运行文字模型和消息渠道，电脑关机后仍能回复。'),
       configured&&h('div',null,
         h('code',{className:'dog-code'},cloud.user+'@'+cloud.server+':'+cloud.sshPort+'\n'+cloud.model+' · '+({ready:'已部署',stopped:'已停止',unverified:'尚未验证',building:'正在构建',checking:'正在检查'})[cloud.phase]),
         row(ready&&!remote&&action('进入云端',()=>switchTo(true),busy,'solid'),
           action(stopped?'启动云端':'检查连接',()=>deploy(stopped?'start':'check',{id:cloud.id}),busy)),
-        ready&&h('details',null,h('summary',null,'更换模型或密钥'),
+        ready&&h('details',{open:cloud.model==='待配置'||undefined},h('summary',null,cloud.model==='待配置'?'配置云端模型':'更换模型或密钥'),
           note('重新填写完整的模型接口和密钥。为保护密钥，这里不回显旧值。'),
           input('baseUrl','接口地址','https://…/v1'),input('model','模型 ID','模型服务商提供的 ID'),input('key','API Key','新的模型密钥','password'),
           action('更新云端模型',()=>deploy('configure',{id:cloud.id,baseUrl:form.baseUrl,key:form.key,model:form.model},()=>{edit({...form,key:''});setSaved(true)}),busy||!form.baseUrl||!form.model),
           saved&&note('模型配置已更新。')),
-        ready&&h(Confirm,{label:'停止云端',help:'停止后，云端消息渠道也会下线。历史会保留。',confirm:'停止',busy,run:()=>deploy('stop',{id:cloud.id})}),
-        h('details',null,h('summary',null,'实例信息与解除管理'),
+        !standalone&&ready&&h(Confirm,{label:'停止云端',help:'停止后，云端消息渠道也会下线。历史会保留。',confirm:'停止',busy,run:()=>deploy('stop',{id:cloud.id})}),
+        standalone?note('实例编号 '+cloud.id+'。关闭本地连接不会停止云端服务。'):h('details',null,h('summary',null,'实例信息与解除管理'),
           note('容器 dsh-x-dog-'+cloud.id+' · 管理端口 '+cloud.port),
           note('解除后本机将丢失管理凭据，远端容器与数据仍保留。请先停机并自行备份。'),
           field('输入主机名确认',confirm,setConfirm,cloud.server),
@@ -298,12 +299,121 @@ export function createDogPanels(React,{Dog,icon}){
         checked&&typeof checked.memoryReady==='boolean'&&note(checked.memoryReady?
           '墨渊核心版与这台主机匹配。新部署会启用独立记忆。':
           '本机没有适配这台主机的墨渊核心版。可以部署文字对话，长期记忆暂不可用。'),
-        title('云端模型'),note('使用兼容 Chat Completions 的接口。单独填写云端密钥，本机对话和授权不会上传。'),
-        input('baseUrl','接口地址','https://…/v1'),input('model','模型 ID','模型服务商提供的 ID'),input('key','API Key','仅保存到你的云主机','password'),
+        !configured&&h('details',null,h('summary',null,'连接已有 Dog 实例'),
+          field('实例编号',existing,setExisting,'16 位编号'),
+          action('连接已有实例',()=>deploy('attach',{...target,id:existing.trim()}),busy||!target.user||!target.server||!/^[a-f0-9]{16}$/.test(existing.trim()))),
+        title('云端模型'),h('label',null,h('input',{type:'checkbox',checked:later,onChange:e=>defer(e.target.checked)}),' 部署后再配置模型'),
+        !later&&h(React.Fragment,null,note('使用兼容 Chat Completions 的接口。单独填写云端密钥，本机对话和授权不会上传。'),
+        input('baseUrl','接口地址','https://…/v1'),input('model','模型 ID','模型服务商提供的 ID'),input('key','API Key','仅保存到你的云主机','password')),
         note('部署会创建镜像、持久卷和常驻容器。如已安装对应的 Linux 墨渊核心版，将一并传输程序。本机记忆不会上传。模型调用可能产生费用。'),
-        action(busy?'正在处理…':configured?'重试部署':'一键上云',()=>deploy('install',form,()=>edit({...form,key:''})),busy||!form.user||!form.server||!form.model||!form.baseUrl,'solid')))
+        action(busy?'正在处理…':configured?'重试部署':'一键上云',()=>deploy('install',later?{...target,deferModel:true}:form,()=>edit({...form,key:''})),busy||!form.user||!form.server||(!later&&(!form.model||!form.baseUrl)),'solid')))
   }
-  const panes={memory:Memory,profile:Profile,activity:Activity,reminders:Reminders,channels:Channels,wechat:Wechat,qq:QQ,onebot:QQ,frontend:Frontend,computer:Computer,deploy:Deploy}
+  function Admin({state,remote,query,openNative,local,cloud}){
+    const labels={sessions:'查看普通会话与进度',history:'读取近期对话',dispatch:'发送任务与中途补充',control:'新建、改名、停止和唤醒',watch:'持续跟踪与定时复查',linux:'操作指定 Linux 主机'}
+    const [data,show]=useState(null),[editing,edit]=useState(false),[chosen,select]=useState(Object.keys(labels))
+    const [target,pick]=useState(''),[search,filter]=useState(''),[text,write]=useState(''),[minutes,setMinutes]=useState('15')
+    const [repeat,setRepeat]=useState(false),[busy,lock]=useState(false),[message,say]=useState(''),[server,setServer]=useState('')
+    const [user,setUser]=useState(''),[port,setPort]=useState('22'),[result,print]=useState('')
+    const ref=useRef(0)
+    const id=state.sessionId
+    useEffect(()=>{
+      if(!id||remote||busy||editing)return
+      const c=new AbortController()
+      let timer
+      const token=++ref.current
+      async function load(){
+        try{
+          const next=await query('admin',c.signal,{action:'view'})
+          if(!c.signal.aborted&&token===ref.current)show(next)
+        }catch(e){if(!c.signal.aborted)say(e.message)}
+        if(!c.signal.aborted)timer=setTimeout(load,5000)
+      }
+      load()
+      return ()=>{clearTimeout(timer);c.abort()}
+    },[id,remote,busy,editing])
+    if(remote)return note('请切换到本机管理 DSH。')
+    if(!id)return h('div',null,note('请先创建或绑定 Dog 会话。'),action('本机部署',local))
+    async function submit(op,extra={}){
+      if(busy)return
+      ref.current++
+      lock(true);say('');print('')
+      try{
+        const value=await query('admin',undefined,{action:op,target,...extra})
+        if(['grant','revoke'].includes(op)){
+          show(value);edit(false);pick('');write('')
+        }else{
+          if(op==='linux_status')print(value.result.output||'主机没有返回信息')
+          if(op==='goal_status')print(value.result.status)
+          if(op==='read')print(value.result.messages.map(m=>(m.role==='user'?'你':'助手')+' · '+m.text).join('\n\n')||'暂无消息')
+          if(op==='create')pick(value.result.sessionId)
+          if(['send','steer','schedule'].includes(op))write('')
+        }
+        say(({grant:'管理权限已保存',revoke:'全部权限和唤醒计划已撤销',schedule:'已安排复查',send:'任务已派发',steer:'已补充到当前任务'})[op]||'操作完成')
+      }catch(e){say(e.message)}
+      finally{lock(false)}
+    }
+    function setup(){
+      select(data.enabled?data.scopes:Object.keys(labels))
+      const address=data.machine||cloud||{}
+      setServer(address.server||'');setPort(String(address.sshPort||22));setUser(address.user||'')
+      say('');print('');edit(true)
+    }
+    const feedback=h('div',{'aria-live':'polite'},busy?note('正在处理…'):message&&note(message))
+    if(!data)return h('div',null,message?feedback:note('正在读取权限…'))
+    const revoke=action('全部撤销',()=>submit('revoke'),busy,'negative')
+    if(editing)return h('div',null,title('确认 Dog 的管理权限'),
+      note('授权保存在本机，重启后继续生效。当前 Dog 及已配对的微信、QQ 和自写前端都能发起管理请求。对话内容与执行结果可能发给所用模型及请求渠道。'),
+      Object.entries(labels).map(([k,v])=>h('label',{className:'dog-scope',key:k},
+        h('input',{type:'checkbox',checked:chosen.includes(k),disabled:busy,onChange:e=>{
+          const on=e.target.checked
+          select(on?[...new Set([...chosen,k,...(k==='linux'?[]:['sessions'])])]:
+            chosen.filter(x=>x!==k&&(k!=='sessions'||x==='linux')))
+        }}),v)),
+      chosen.includes('watch')&&note('撤销跟踪会删除计划。撤销派发也会取消定时唤醒。'),
+      chosen.includes('linux')&&h('div',null,h('hr'),title('Linux 主机 · 可稍后绑定'),
+        note('沿用本机 SSH 密钥与已核验指纹。主机状态可直接查，执行自定义脚本需确认。'),
+        field('主机',server,setServer,'server.example.com'),row(field('用户名',user,setUser,'deploy'),field('SSH 端口',port,setPort,'22'))),
+      row(action('取消',()=>edit(false),busy),action(chosen.length===6?'确认完整授权':'确认所选权限',()=>submit('grant',{confirm:true,scopes:chosen,machine:{server,user,sshPort:port}}),busy||!chosen.length,'solid')),
+      data.enabled&&revoke,feedback)
+    if(!data.enabled)return h('div',null,title('让 Dog 管理 DSH'),note('在其他普通会话派任务、追踪进度、定时唤醒，也能操作指定的 Linux 主机。首次需在本机确认，可以随时缩减或撤销。'),
+      action('查看并设置权限',setup,busy,'solid'),feedback)
+    const can=k=>data.active&&data.scopes.includes(k)
+    const selected=data.items.find(i=>i.id===target)
+    const rows=data.items.filter(r=>(r.title+' '+r.id).toLowerCase().includes(search.toLowerCase())).sort((a,b)=>Number(b.tracking)-Number(a.tracking))
+    const locked=busy||['approval','question'].includes(selected?.phase)
+    return h('div',null,
+      row(h('strong',null,data.active?data.scopes.length+' / 6 项权限':'管理暂未就绪'),action('调整权限',setup,busy,'small'),revoke),feedback,
+      data.unavailable&&note('暂时无法读取会话，仍可调整或撤销权限。'),
+      can('sessions')&&h('div',null,h('hr'),title('普通会话 · '+data.tracked+' 个跟踪中'),
+        field('筛选会话',search,filter,'名称或编号'),
+        h('div',{className:'dog-session-list'},rows.length?rows.map(r=>h('button',{key:r.id,type:'button','aria-pressed':r.id===target,disabled:busy,onClick:()=>{pick(r.id);print('');write('');say('')}},
+          h('strong',null,(r.tracking?'● ':'')+r.title),h('small',null,r.status+' · '+r.id.slice(-8)))):note('没有匹配的普通会话。')),
+        selected&&h('div',{key:target},title(selected.title),note(selected.status),
+          selected.next&&note('下次唤醒 '+new Date(selected.next).toLocaleString()+(selected.interval?' · 每 '+selected.interval+' 分钟':'')),
+          selected.notice&&note(selected.notice),
+          row(action('打开原会话',()=>openNative(target),busy),can('history')&&action('近期对话',()=>submit('read'),busy),
+            can('watch')&&action(selected.tracking?'结束跟踪':'持续跟踪',()=>submit(selected.tracking?'untrack':'track'),busy)),
+          can('dispatch')&&field('任务或复查指令',text,write,'例如，跑完测试后汇总失败原因'),
+          row(can('dispatch')&&action(selected.running?'中途补充':'派发任务',()=>submit(selected.running?'steer':'send',{text}),locked||!text.trim()||selected.resting,'solid'),
+            can('control')&&selected.resting&&action('立即唤醒',()=>submit('wake'),locked),
+            can('control')&&selected.running&&action('停止任务',()=>submit('stop'),busy,'negative'),
+            can('control')&&action('同工作区新建',()=>submit('create'),busy)),
+          (can('history')||can('control'))&&h('details',null,h('summary',null,'原生长期目标'),
+            row(can('history')&&action('查看目标',()=>submit('goal_status'),busy),
+              can('control')&&action('暂停目标',()=>submit('goal_pause'),busy),
+              can('control')&&can('dispatch')&&action('恢复目标',()=>submit('goal_resume'),locked||selected.running))),
+          can('watch')&&can('dispatch')&&h('details',null,h('summary',null,'定时唤醒'),
+            note('DSH 运行时生效。忙碌或等待审批时顺延，休息中的持续任务直接恢复。重复复查会消耗额度，直到取消。'),
+            field('多少分钟后',minutes,setMinutes,'15','number',{min:1,max:525600}),
+            h('label',{className:'dog-scope'},h('input',{type:'checkbox',checked:repeat,onChange:e=>setRepeat(e.target.checked)}),'按相同间隔重复'),
+            row(action(selected.next?'替换计划':'安排唤醒',()=>submit('schedule',{text,minutes:Number(minutes),repeat}),busy||!text.trim()),
+              selected.next&&action('取消计划',()=>submit('unschedule'),busy,'negative'))))),
+      can('linux')&&h('div',null,h('hr'),title('Linux 主机'),data.machine?h('div',null,
+        note(data.machine.user+'@'+data.machine.server+':'+data.machine.sshPort),
+        action('查询主机状态',()=>submit('linux_status'),busy),note('回到 Dog 对话即可交代操作。')):note('在「调整权限」中绑定主机。')),
+      result&&h('pre',{className:'dog-code'},result))
+  }
+  const panes={admin:Admin,memory:Memory,profile:Profile,activity:Activity,reminders:Reminders,channels:Channels,wechat:Wechat,qq:QQ,onebot:QQ,frontend:Frontend,computer:Computer,deploy:Deploy}
   return function Panel({view,close,go,alert,busy,...props}){
     const ref=useRef(null)
     const parent=view==='reminders'?'activity':['wechat','qq','onebot','frontend','computer'].includes(view)?'channels':''
@@ -325,7 +435,7 @@ export function createDogPanels(React,{Dog,icon}){
     return h('aside',{className:'dog-panel',ref,role:'dialog','aria-modal':props.compact,'aria-label':titles[view]},
       h('div',{className:'dog-panel-heading'},parent&&h('button',{type:'button',onClick:()=>go(parent),'aria-label':'返回'+titles[parent]},icon('back')),
         h('h2',null,titles[view]),h('button',{type:'button',onClick:close,'aria-label':'关闭面板'},icon('close'))),
-      h('div',{className:'dog-panel-content',key:view==='memory'?view+props.state.sessionId:view},h(panes[view],{view,close,go,busy,...props})),
+      h('div',{className:'dog-panel-content',key:view==='memory'||view==='admin'?view+props.state.sessionId:view},h(panes[view],{view,close,go,busy,...props})),
       (alert||busy)&&h('div',{className:'dog-panel-info',role:alert?'alert':'status'},alert||'正在处理…'))
   }
 }

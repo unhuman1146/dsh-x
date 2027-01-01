@@ -190,6 +190,8 @@ export const dogCSS=`
   .dog-copy{opacity:1}
 }
 @container dogmain (max-width:370px){
+  .dog-identity strong{max-width:14cqw}
+  .dog-identity>svg:last-child{display:none}
   .dog-actions{gap:0}
   .dog-actions>button{min-width:34px}
   .dog-page .dog-identity{gap:4px;padding:4px}
@@ -198,6 +200,14 @@ export const dogCSS=`
   .dog-page .dog-chip{padding-inline:9px}
   .dog-empty{padding-inline:10px}
 }
+.dog-scope{display:flex;align-items:center;gap:10px;min-height:42px;cursor:pointer}
+.dog-scope input{width:17px;height:17px;accent-color:var(--accent)}
+.dog-session-list{max-height:230px;overflow:auto;overscroll-behavior:contain;margin-bottom:14px}
+.dog-session-list button{display:flex;flex-direction:column;text-align:left;gap:4px;width:100%;padding:10px;border-radius:12px;overflow-wrap:anywhere}
+.dog-session-list button:hover,.dog-session-list [aria-pressed=true]{background:color-mix(in srgb,var(--accent) 11%,transparent)}
+.dog-session-list small{color:var(--dim);font-variant-numeric:tabular-nums}
+.dog-session-list strong{font-weight:600}
+.dog-session-list button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 @media(prefers-reduced-motion:reduce){
   .dog-page *,.dog-page :before,.dog-page :after{transition:none!important;animation:none!important}
   .dog-page .dog-call-visual:before,.dog-page .dog-call-visual:after,.dog-page .dog-portrait:hover:enabled{transform:none}

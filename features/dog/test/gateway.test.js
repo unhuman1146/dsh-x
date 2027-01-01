@@ -115,6 +115,11 @@ test('DSH protects local control and deployment by loopback, native admission, o
   assert.doesNotMatch(await (await post('deploy/status')).text(),/hidden-key/)
   const status=await (await post('dog/status')).json()
   assert.equal(status.sessionId,'my-dog')
+  const requestAdmin={sessionId:'my-dog',action:'view'}
+  assert.equal((await post('dog/admin',requestAdmin,{origin:'https://test.invalid'})).status,403)
+  assert.equal((await post('dog/admin',{...requestAdmin,action:'list'})).status,403)
+  assert.equal((await (await post('dog/admin',requestAdmin)).json()).enabled,false)
+  assert.equal((await post('cloud/admin',requestAdmin)).status,403)
   assert.doesNotMatch(JSON.stringify(status),/hidden-key/)
   assert.equal((await post('dog/remember',{sessionId:'not-selected',text:'bad'})).status,409)
   assert.equal((await post('dog/remember',{sessionId:'my-dog',text:'先讲结论'})).status,200)

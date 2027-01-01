@@ -48,16 +48,15 @@ test('the brand attaches to the sidebar logo only, follows remounts and cleans u
 test('history alone no longer leaves a work row above the composer', () => {
   let render, current
   const react = {
-    createElement:h, useRef:value=>({current:value}), useEffect(){},
+    // Render nested progress components before checking the visible output.
+    createElement:(type,props,...children)=>typeof type==='function'?type(props||{}):h(type,props,...children),
+    useRef:value=>({current:value}), useEffect(){},
     useState:initial=>[initial===null?current:typeof initial==='function'?initial():initial,()=>{}],
   }
   createWork(()=>react).apply({
     effect:fn=>fn(),slots:{inject:(_,fn)=>fn(),register:(_,fn)=>{render=fn}},
   })
-  const draw=()=>{
-    const view=render({sessionId:'example'})
-    return view.type(view.props)
-  }
+  const draw=()=>render({sessionId:'example'})
   current={progress:{phase:'done',updatedAt:1,history:['first','second']}}
   assert.equal(draw(),null)
   current.persistent={phase:'resting',history:['first','second']}
@@ -65,5 +64,9 @@ test('history alone no longer leaves a work row above the composer', () => {
   assert.doesNotMatch(active,/工作记录|second/)
   assert.match(active,/唤醒/)
   assert.match(active,/关闭/)
+  current={persistent:{phase:'working'},progress:{phase:'working',startedAt:Date.now()-6000,history:['second']}}
+  const running=JSON.stringify(draw())
+  assert.match(running,/处理中/)
+  assert.doesNotMatch(running,/second|唤醒/)
 })
 

@@ -1,4 +1,4 @@
-export function createDog(require,createVoice,createArt,createPanels,css){
+export function createDog(require,createVoice,createArt,createPanels,css,standalone){
   const React=require('react')
   const {createElement:h,useEffect,useLayoutEffect,useRef,useState}=React
   const art=createArt(h),{Dog,icon}=art,Panel=createPanels(React,art)
@@ -6,10 +6,11 @@ export function createDog(require,createVoice,createArt,createPanels,css){
   const stopped=new Set(['done','error','stopped'])
   const empty={sessionId:'',nickname:'Dog',avatar:'honey',preferences:[],frontend:{},qq:{},onebot:{}}
   const callText={starting:'准备通话…',ready:'我在听',listening:'正在听你说',recognizing:'正在转写',thinking:'正在处理',speaking:'正在回答',muted:'麦克风已静音'}
-  const tip='请重新启动 DSH Desktop，加载新版 Dog 服务。'
+  const tip=standalone?'请重新打开 Dog 独立连接。':'请重新启动 DSH Desktop，加载新版 Dog 服务。'
   async function request(route,body={},signal,recognizer){
     const stream=route.endsWith('/stream')
     const headers={'x-dsh-x-companion':'1','content-type':recognizer?'audio/wav':'application/json'}
+    if(standalone)headers.authorization='Bearer '+standalone
     if(recognizer)headers['x-dog-recognizer']=recognizer
     const timeout=AbortSignal.timeout(route==='deploy/install'?930000:68000)
     const life=stream?signal:signal?AbortSignal.any([signal,timeout]):timeout
@@ -68,6 +69,7 @@ export function createDog(require,createVoice,createArt,createPanels,css){
     const [messages,setMessages]=useState([]),[progress,setProgress]=useState(null),[live,setLive]=useState(''),[before,setBefore]=useState(null)
     const [view,setView]=useState(''),[busy,markBusy]=useState(false),[alert,warn]=useState(''),[compact,setCompact]=useState(false)
     const [memoryRevision,refreshMemory]=useState(0)
+    const [attention,notifyTask]=useState(false)
     const [sendBusy,sending]=useState(false),[pending,setPending]=useState([]),[draft,setDraft]=useState(drafts.current[instance]||'')
     const [selecting,setSelecting]=useState(false),[pinned,pin]=useState(true),[online,setOnline]=useState(false)
     const [call,setCall]=useState({status:'off'}),voice=useRef(null)
@@ -78,12 +80,12 @@ export function createDog(require,createVoice,createArt,createPanels,css){
     if(!voice.current)voice.current=createVoice({request,onChange:setCall,onError:warn,
       onText:text=>recent.current.send(text,true),onInterrupt:()=>{void recent.current.stop()},
       onLevel:n=>level.current?.style.setProperty('--level',String(n))})
-    function go(name){setView(name);warn('')}
+    function go(name){if(name==='admin')notifyTask(false);setView(name);warn('')}
     function close(){setView('');warn('')}
     function change(value){drafts.current[instance]=value;setDraft(value)}
-    function openSession(){
+    function openSession(target){
       void task(async()=>{
-        const data=await request('open')
+        const data=typeof target==='string'?{sessionId:target}:await request('open')
         const workspace=ctx.get('uiWorkspace')
         if(!workspace?.openSession)throw new Error('请在左侧工作区打开助理会话。')
         ctx.get('layout')?.selectPanel(null)
@@ -147,6 +149,7 @@ export function createDog(require,createVoice,createArt,createPanels,css){
           }
           case 'progress':setProgress(frame.step);break
           case 'memory-updated':refreshMemory(n=>n+1);break
+          case 'managed-task':notifyTask(true);break
           case 'start':setLive('');break
           case 'delta':setLive(text=>text+frame.text);break
           case 'clear':case 'end':setLive('');break
@@ -240,13 +243,14 @@ export function createDog(require,createVoice,createArt,createPanels,css){
           }else if(action!=='test')setCloud(data)
           done?.(data)
           if(['stop','detach'].includes(action)&&remote)switchTo(false)
-          if(['install','start'].includes(action)&&data.phase==='ready')switchTo(true)
+          if(['install','start','attach'].includes(action)&&data.phase==='ready')switchTo(true)
         }finally{markDeploy(false)}
       })
     }
     async function send(value,spoken=false){
       const text=value.trim()
       if(!text||sendLock.current)return
+      if(remote&&state.model==='待配置'){go('deploy');return}
       sendLock.current=true;sending(true);warn('')
       const id=crypto.randomUUID()
       const requestId='dog:'+(spoken?'voice':'chat')+':'+id
@@ -286,14 +290,15 @@ export function createDog(require,createVoice,createArt,createPanels,css){
     const nav=(glyph,name,label)=>{
       const expired=name==='channels'&&state.linked&&state.health==='login-expired'
       return button(glyph,label,()=>view===name?close():go(name),{'aria-expanded':view===name,
+          ...(name==='admin'&&attention&&view!=='admin'?{className:'dog-attention',title:'跟踪的任务有新进展','aria-description':'跟踪的任务有新进展'}:{}),
         ...(expired?{className:'dog-attention',title:'微信授权已过期，点这里重新扫码','aria-description':'微信授权已过期'}:{})},true)
     }
     const chip=(glyph,label,onClick)=>button(glyph,label,onClick,{className:'dog-chip',disabled:busy},true)
     const bar=h('header',{className:'dog-bar'},
-      button('back','返回对话',()=>ctx.get('layout')?.selectPanel(null),{className:'dog-back'}),
+      !standalone&&button('back','返回对话',()=>ctx.get('layout')?.selectPanel(null),{className:'dog-back'}),
       h('button',{type:'button',className:'dog-identity','aria-label':'自定义 '+state.nickname,'aria-expanded':view==='profile',onClick:()=>go('profile')},
         h(Dog,{size:32,avatar:state.avatar}),h('strong',null,state.nickname),icon('down',14)),
-      h('div',{className:'dog-actions'},nav('memory','memory','记忆'),nav('activity','activity','活动'),nav('link','channels','连接应用'),nav('cloud','deploy','部署')))
+      h('div',{className:'dog-actions'},!remote&&nav('desktop','admin','管理'),nav('memory','memory','记忆'),nav('activity','activity','活动'),nav('link','channels','连接应用'),nav('cloud','deploy','部署')))
     const voiceButton=()=>button('voice','实时语音',begin,{className:'dog-voice dog-dark',disabled:busy||sendBusy||!!loadError||!loaded},true)
     const problem=(loadError||alert)&&!view?h('div',{className:'dog-banner',role:'alert'},loadError||alert,
       loadError?h('button',{type:'button',onClick:()=>{warn('');reload(n=>n+1)}},'重试'):button('close','关闭提示',()=>warn(''))):null
@@ -322,9 +327,9 @@ export function createDog(require,createVoice,createArt,createPanels,css){
             h('div',{className:'dog-end'},
               active&&button('stop',stopping?'正在停止':'停止生成',stop,{className:'dog-round dog-dark',disabled:stopping}),
               (hasText||selecting)?button('send',selecting?'选字':active?'补充消息':'发送',()=>send(draft),{className:'dog-round dog-dark',disabled:!canSend||!hasText}):
-                !active&&voiceButton()))),
+                !active&&(standalone?button('send','发送',()=>send(draft),{className:'dog-round dog-dark',disabled:true}):voiceButton())))),
         blank&&h('div',{className:'dog-quick'},
-          !sessionId&&!remote?chip('desktop','本机部署',local):chip('memory','我的偏好',()=>go('profile')),
+          remote&&state.model==='待配置'?chip('cloud','配置模型',()=>go('deploy')):!sessionId&&!remote?chip('desktop','本机部署',local):chip('memory','我的偏好',()=>go('profile')),
           !remote&&chip('cloud','一键上云',()=>go('deploy')),
           chip('wechat','连接微信',()=>go('wechat')),chip('onebot','连接 QQ',()=>go('channels'))))
     }
@@ -361,16 +366,17 @@ export function createDog(require,createVoice,createArt,createPanels,css){
         calling?voiceCall():blank?h('div',{className:'dog-empty'},
           h('div',{className:'dog-welcome'},h('button',{className:'dog-portrait',type:'button',onClick:()=>go('profile'),'aria-label':'更换头像'},
             h(Dog,{large:true,avatar:state.avatar,size:147})),
-            h('h1',null,'嗨，我是 '+state.nickname),h('p',null,remote?'我在云端，随时听你说。':'今天想让我帮你做点什么？')),composer()):
+            h('h1',null,'嗨，我是 '+state.nickname),h('p',null,remote?state.model==='待配置'?'云端已连接，配置模型后即可开始对话。':'我在云端，随时听你说。':'今天想让我帮你做点什么？')),composer()):
           h(React.Fragment,null,history(),composer())),
       view&&compact&&h('div',{className:'dog-scrim',onClick:close}),
-      view&&h(Panel,{view,go,close,compact,state,cloud,remote,switchTo,local,deploy,memoryRevision,
+      view&&h(Panel,{standalone:!!standalone,view,go,close,compact,state,cloud,remote,switchTo,local,deploy,memoryRevision,
         alert,busy,progress,messages,run,query:(path,signal,args)=>request(instance+'/'+path,{...args,sessionId},signal),openNative:openSession}))
   }
   function Page({context}){
-    const [remote,switchTo]=useState(false),drafts=useRef({})
+    const [remote,switchTo]=useState(!!standalone),drafts=useRef({})
     return h(Screen,{ctx:context,remote,switchTo,drafts,key:remote?'cloud':'local'})
   }
+  if(standalone)return Page
   return {apply(ctx){
     ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id:panel,order:-5,label:()=>'Dog 助手'},
       ({size})=>icon('paw',size||17)))

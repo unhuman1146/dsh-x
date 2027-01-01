@@ -47,6 +47,7 @@ export class Companion {
       if (s.sessionId === id) return
       if (s.account || this.login || s.qq || s.onebot || s.frontend) throw new Error('请先在 Dog 断开已连接的渠道，再更换助理会话。')
       clearTransport(s)
+        delete s.dogAdmin
       s.sessionId = id
       s.name = (name || agent.session.header.title || '个人助理').slice(0,120)
       s.preferences = []

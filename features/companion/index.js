@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import {ComputerControl} from '../computer/control.js'
 import {DogService} from '../dog/service.js'
+import {DogAdmin} from '../dog/admin.js'
 import {installMemoryHooks} from '../dog/memory-turns.js'
 import {Deployment} from '../dog/deploy.js'
 import {SpeechService} from '../dog/speech.js'
@@ -59,9 +60,10 @@ export function apply(ctx,work) {
     const dog = new DogService(host,store,dot,work)
     const deploy = new Deployment(store)
     const speech = new SpeechService(host)
+    const admin = new DogAdmin(host,store,work)
     const ready = dog.start()
-    ready.catch(()=>{})
-    host.effect(()=>()=>{dog.close();deploy.close();speech.close()},'dsh-x: close Dog and channel workers')
+    ready.then(()=>admin.start(event=>dog.chat.emit(event))).catch(()=>{})
+    host.effect(()=>()=>{admin.close();dog.close();deploy.close();speech.close()},'dsh-x: close Dog and channel workers')
     host.on('agent/assistant-stream',({agent,frame})=>dog.chat.frame(agent?.session,frame),{global:true})
     host.on('session/event',(session,event)=>{
       dog.chat.event(session,event)
@@ -81,7 +83,7 @@ export function apply(ctx,work) {
           await ready
           const text = (rawInput || '').trim()
           if(text==='bind' || text==='绑定'){
-            try { await dot.select(agent.session.id,'所选 DSH 会话');dog.chat.sync() }
+            try { await dot.select(agent.session.id,'所选 DSH 会话');dog.chat.sync();if(!admin.settings)admin.release() }
             catch(e){return {kind:'error',text:e.message}}
             return {kind:'success',text:'已选定这段助理对话。打开侧栏的「Dog 助手」连接微信或 QQ。'}
           }
@@ -109,6 +111,7 @@ export function apply(ctx,work) {
       try {
         if(endpoint.startsWith('/voice/'))return await speech.handle(endpoint.slice(6),req,res)
         const body=await readJson(req)
+        if(endpoint==='/dog/admin')return json(res,200,await admin.handle(body))
         if(endpoint.startsWith('/dog/'))return await dog.handle(endpoint.slice(4),body,res)
         if(endpoint.startsWith('/deploy/'))return json(res,200,await deploy.action(endpoint.slice(7),body))
         if(endpoint.startsWith('/cloud/'))return await deploy.proxy(endpoint.slice(6),body,res)

@@ -56,5 +56,6 @@ export function mountWork(ctx, persistentState, legacyTeams){
     }
     host.effect(()=>host.webServer.register({kind:'prefix',path:ROUTE,handler}),'dsh-x: work progress')
   })
-  return {progress,subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)}}
+  return {progress,persistent:persistentState,wake:id=>persistentState.wake(id),
+    subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)}}
 }
