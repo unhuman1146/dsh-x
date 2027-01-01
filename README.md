@@ -156,11 +156,11 @@ Paste the [release package URL](https://github.com/unhuman1146/dsh-x/releases/do
 
 持续模式通过当前轮次的接续接口工作，DSH 原生 Goal 仍由宿主管理。微信助理的独立目标指令保持原样。
 
-### OpenCode Go 额度环
+### 额度环
 
-账号行右侧的圆环展示 OpenCode Go 的剩余额度，悬停或点击可查看 5 小时、每周及每月的剩余百分比。页面可见时每 30 秒更新，隐藏时暂停。读取失败时保留上次成功的数值并提示。
+账号行右侧的圆环展示你的订阅套餐的剩余额度，悬停或点击可查看 5 小时、每周及每月（如有）的剩余百分比。页面可见时每 30 秒更新，隐藏时暂停。读取失败时保留上次成功的数值并提示。
 
-数据来自 `opencode.ai`，只读查询，不消耗 Go 额度。默认使用 DSH 凭据 `OPENCODE_GO_API_KEY`，在宿主环境或 DSH 凭据库中配置；自定义凭据名可在插件行的 `config.usage.credentialRef` 设置。API Key 只保存在 Host 端，浏览器通过 DSH 认证的同源路由读取脱敏结果。Agent 也可使用 `opencode_go_usage` 工具查询同一份数据。
+数据来自你的订阅套餐，只读查询，不消耗套餐额度。API Key 只保存在 Host 端，浏览器通过 DSH 认证的同源路由读取脱敏结果。Agent 也可使用 `opencode_go_usage` 工具查询同一份数据。
 
 ### 内置 P 协议
 
