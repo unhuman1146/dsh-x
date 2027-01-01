@@ -1,20 +1,29 @@
 {
   "name": "dsh-x",
-  "version": "0.1.1",
-  "description": "DSH·X 为 DeepSeek Harness 提供一体化模型选择与推理滑块、持续模式、Ultra 协作、个人资料及用量统计。",
+  "version": "1.0.2",
+  "description": "在 DeepSeek Harness 里用语音、微信或 QQ 和 Dog 对话，用墨渊记住偏好。输入框内调整推理强度，开启 Ultra 协作或持续模式，查看 Token 用量与额度。",
+  "repository": {"type": "git", "url": "git+https://github.com/unhuman1146/dsh-x.git"},
+  "homepage": "https://github.com/unhuman1146/dsh-x#readme",
+  "bugs": "https://github.com/unhuman1146/dsh-x/issues",
   "type": "module",
   "main": "index.js",
   "license": "SEE LICENSE IN LICENSE",
   "keywords": [
     "dsh-plugin",
     "deepseek-harness",
+    "voice-assistant",
+    "wechat",
+    "onebot",
+    "qq-bot",
+    "agent-memory",
+    "token-usage",
     "productivity",
     "usage"
   ],
   "icon": "./icon.svg",
   "meta": {
     "title": "DSH·X",
-    "description": "模型与推理滑块、持续模式、Ultra 协作、个人资料、Token 统计、套餐额度环及下一步建议。"
+    "description": "在 DeepSeek Harness 里用语音、微信或 QQ 和 Dog 对话，用墨渊记住偏好。输入框内调整推理强度，开启 Ultra 协作或持续模式，查看 Token 用量与额度。"
   },
   "exports": {
     ".": "./index.js",
@@ -26,6 +35,8 @@
     "index.js",
     "client.js",
     "scripts/build-client.js",
+    "scripts/install-dog-core.js",
+    "scripts/patches/moyuan-core-0.1.1-windows-lock.patch",
     "features/*/*.js",
     "features/computer/*.ps1",
     "features/computer/*.cs",
@@ -41,13 +52,21 @@
     "LICENSE",
     "CHANGELOG.md",
     "docs/wordmark.svg",
+    "docs/cover.svg",
+    "docs/profile.png",
+    "docs/rgb.png",
+    "docs/icon-180.png",
+    "screenshots.json",
+    "runtime/moyuan-core",
+    "docs/dog.md",
     "docs/preview.png"
   ],
   "engines": {
     "dsh": "0.2.0-rc.2 || >=0.3.0-rc.4 <0.5.0"
   },
   "dependencies": {
-    "qrcode": "1.5.4"
+    "qrcode": "1.5.4",
+    "ws": "^8.21.3"
   },
   "dsh": {
     "bundle": {
@@ -62,8 +81,8 @@
     "catalog": {
       "category": "ui",
       "summary": {
-        "zh": "模型与推理滑块、持续模式、Ultra 协作、个人资料、Token 统计、套餐额度环及下一步建议。",
-        "en": "Integrated model and reasoning controls, persistent mode, Ultra collaboration, profiles, token statistics, quota rings and next-step suggestions."
+        "zh": "在 DeepSeek Harness 里用语音、微信或 QQ 和 Dog 对话，用墨渊记住偏好。输入框内调整推理强度，开启 Ultra 协作或持续模式，查看 Token 用量与额度。",
+        "en": "Talk to Dog by voice, WeChat or QQ. Remember preferences with Moyuan, adjust reasoning in the composer, start Ultra teams or persistent tasks, and track token usage."
       },
       "capabilities": [
         "agents",

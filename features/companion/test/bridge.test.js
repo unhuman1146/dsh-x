@@ -60,6 +60,16 @@ test('desktop and phone share one selected session and do not send history befor
   assert.deepEqual(f.store.value.preferences,['使用中文'])
 })
 
+test('WeChat mixed messages remain readable but cannot be mistaken for unaccompanied text',async()=>{
+  const f=setup();await f.bind()
+  await f.input('1','plain')
+  await f.bridge.accept(f.account,{id:'2',text:'caption',mixed:true,context:'ctx'},f.worker.signal)
+  assert.match(f.prompts[0].requestId,/^[0-9a-f]{64}$/)
+  assert.match(f.prompts[1].requestId,/^dog:wx:mixed_[0-9a-f]{64}$/)
+  assert.deepEqual(f.prompts[1].content,[{type:'text',text:'caption'}])
+  await f.bridge.disconnect()
+})
+
 test('the paired phone can revoke a local computer grant without a model turn, including with a full outbox',async()=>{
   const f=setup();await f.bind()
   let stopped=0

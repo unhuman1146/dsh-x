@@ -5,7 +5,6 @@ import { chunks, editPreferences, getAgent, nextReply } from './session.js'
 import { clearTransport } from './store.js'
 import { scheduleCommand } from './schedule.js'
 import { phoneQuestion, phoneAnswer } from './questions.js'
-import { ComputerControl } from '../computer/control.js'
 
 const HELP = '发消息即可继续这段 DSH 对话。\n/目标 加上要持续推进的事\n/状态、/暂停、/继续\n/提醒 每天 09:00 汇总待办、/提醒列表、/取消提醒 编号\n/记住 一条偏好、/记忆、/忘记 编号\n需要操作许可时，按消息中的一次性编号确认。'
 const hash = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex')
@@ -18,13 +17,13 @@ function command(text) {
 }
 
 export class Companion {
-  constructor(ctx, store, api, work) {
+  constructor(ctx, store, api, work, computer) {
     this.ctx = ctx
     this.store = store
     this.api = api
     this.statusNotes=new Map()
     this.unsubscribe=work?.subscribe((id,lane,step)=>this.workChanged(id,lane,step))
-    this.computer = new ComputerControl(ctx,store)
+    this.computer = computer ?? {state:()=>({available:false,phase:'off'}),stop(){},statusText:()=>'该实例没有连接电脑。'}
     this.decisions = new Map()
     this.questions = new Map()
     this.health = 'idle'
@@ -46,7 +45,7 @@ export class Companion {
     const agent = await getAgent(this.ctx.sessionController, id)
     await this.store.change(s => {
       if (s.sessionId === id) return
-      if (s.account || this.login) throw new Error('请先解除当前微信绑定，再更换助理会话。')
+      if (s.account || this.login || s.qq || s.onebot || s.frontend) throw new Error('请先在 Dog 断开已连接的渠道，再更换助理会话。')
       clearTransport(s)
       s.sessionId = id
       s.name = (name || agent.session.header.title || '个人助理').slice(0,120)
@@ -220,7 +219,8 @@ export class Companion {
     let response = ''
     if (!item.text) response = '当前可接收文字或微信已经转成文字的语音，暂不支持文件。'
     else if (!cmd) {
-      await this.ctx.sessionController.prompt({sessionId:s.sessionId, requestId:msgId, mode:'queue',
+      const requestId=item.mixed?'dog:wx:mixed_'+msgId:msgId
+      await this.ctx.sessionController.prompt({sessionId:s.sessionId, requestId, mode:'queue',
         content:[{type:'text',text:item.text}], clientTimeZone:Intl.DateTimeFormat().resolvedOptions().timeZone},signal)
     } else if (['记忆','记住','忘记'].includes(cmd.name)) {
       // Apply the edit and mark this message acknowledged in one durable change below.

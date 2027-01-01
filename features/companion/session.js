@@ -46,6 +46,7 @@ export async function getAgent(controller, id) {
 export function profileText(state, sessionId) {
   if (!sessionId || state.sessionId !== sessionId) return ''
   const lines = ['这是用户指定的个人助理会话。桌面和已连接的手机共用这段对话。回复中写清工作结果，重要决定请交给用户。']
+  if(state.nickname)lines.push('用户为助理设置的名字是 '+JSON.stringify(state.nickname)+'。')
   if (state.preferences.length) lines.push('用户保存的个人偏好：', ...state.preferences.map((item, i) => (i+1)+'. '+item))
   return lines.join('\n')
 }

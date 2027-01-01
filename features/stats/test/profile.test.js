@@ -71,3 +71,46 @@ test('profile uses a keyed main page with the shared stats reader and a return a
   dispose()
 })
 
+test('Token activity uses 万 and 亿 for metrics, accessible labels and all three chart tips',()=>{
+  const usage=days([
+    ['2026-12-13',99_999_999],['2026-12-20',100_000_000],['2026-12-27',123_456_789],
+    ['2026-12-28',9999],['2026-12-29',10_000],['2026-12-30',123_456],
+  ])
+  const profile=profileCollector().snapshot(usage,'2026-12-31')
+  const totalTokens=profile.activity.reduce((sum,row)=>sum+row.tokens,0)
+  const data={profile,totals:{totalTokens}}
+  let render,mode=0,tip=null
+  const react={
+    createElement:(type,props,...children)=>({type,props,children}),
+    useRef:()=>({current:null}),useEffect(){},useMemo:fn=>fn(),
+    useState:init=>typeof init==='function'?[init(),()=>{}]:
+      init===0?[mode,value=>{mode=value}]:[tip,value=>{tip=value}],
+  }
+  const page=createProfile(()=>react,{useStats:()=>({data})})
+  page.apply({slots:{inject:(_,mount)=>mount(),register:(_,fn)=>{render=fn}}})
+  const [,metrics,,activity]=render().children[2].children[0].children
+  const [total,peak]=metrics.children[0]
+  assert.equal(total.children[1].children[0],'3.24亿')
+  assert.equal(total.props.title,'3.24亿 Token')
+  assert.equal(peak.props.title,'单日最高 1.23亿 Token')
+  const chart=()=>activity.type(activity.props)
+  const bars=()=>chart().children[1].children[0].children[0]
+  const tabs=chart().children[0].children[1].children[0]
+  const labels=new Map(bars().map(cell=>cell.props['aria-label'].split(' · ')))
+  assert.equal(labels.get('2026-12-13'),'1亿 Token')
+  assert.equal(labels.get('2026-12-20'),'1亿 Token')
+  assert.equal(labels.get('2026-12-27'),'1.23亿 Token')
+  assert.equal(labels.get('2026-12-28'),'9999 Token')
+  assert.equal(labels.get('2026-12-29'),'1万 Token')
+  assert.equal(labels.get('2026-12-30'),'12.35万 Token')
+  assert.equal(labels.get('2026-12-31'),'0 Token')
+  for(const [i,expected] of ['12.35万','14.35万','3.24亿'].entries()){
+    tabs[i].props.onClick()
+    const cell=bars().at(i===0?-2:-1)
+    cell.props.onPointerEnter()
+    const text=chart().children[1].children[1].children[0]
+    assert.equal(text,cell.props['aria-label'])
+    assert.ok(text.endsWith(' · '+expected+' Token'),text)
+  }
+})
+

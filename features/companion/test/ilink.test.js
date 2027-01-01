@@ -26,6 +26,11 @@ test('only the QR owner and their one-to-one conversation can provide a prompt o
   const account = {owner: 'owner', bot: 'bot'}
   const row = {from_user_id: 'owner', to_user_id: 'bot', message_type: 1, message_state: 2, message_id: '9007199254741003', context_token: 'example-context', item_list: [{type: 1, text_item: {text:' hello '}}]}
   assert.deepEqual(inboundText(row, account), {id:'9007199254741003', text:'hello', context:'example-context'})
+  const voice={type:3,voice_item:{text:'语音转写',media:'ignore-audio'}}
+  assert.deepEqual(inboundText({...row,item_list:[voice]},account),
+    {id:'9007199254741003',text:'语音转写',context:'example-context'})
+  const mixed=inboundText({...row,item_list:[voice,{type:2,image_item:{url:'ignored'}}]},account)
+  assert.deepEqual(mixed,{id:'9007199254741003',text:'语音转写',context:'example-context',mixed:true})
   for (const fields of [{from_user_id:'other'}, {to_user_id:'other'},{message_type:2},{group_id:'room'},{context_token:''},{message_state:1}]) {
     assert.equal(inboundText({...row,...fields},account), null)
   }

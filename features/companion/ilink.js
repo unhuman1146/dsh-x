@@ -26,7 +26,10 @@ export function inboundText(row, account) {
     if (!row.client_id && !row.create_time_ms) return null
     id = row.client_id || createHash('sha256').update(JSON.stringify([row.from_user_id, row.create_time_ms, items])).digest('hex')
   }
-  return {id:String(id), text, context:row.context_token}
+  // Retain the original message type even though DSH receives just the text.
+  // A WeChat voice transcript counts as text; do not pass the audio itself.
+  const mixed=items.some(item=>![1,3].includes(item?.type)||item.ref_msg!=null)
+  return {id:String(id), text, context:row.context_token,...mixed&&{mixed:true}}
 }
 
 export class WeixinClient {

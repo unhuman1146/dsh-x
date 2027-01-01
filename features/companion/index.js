@@ -2,7 +2,12 @@ import path from 'node:path'
 import os from 'node:os'
 import {randomUUID} from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
-import {createRequire} from 'node:module'
+import {ComputerControl} from '../computer/control.js'
+import {DogService} from '../dog/service.js'
+import {installMemoryHooks} from '../dog/memory-turns.js'
+import {Deployment} from '../dog/deploy.js'
+import {SpeechService} from '../dog/speech.js'
+import {readJson,json,qrImage,failure,DogError} from '../dog/common.js'
 import {Companion} from './bridge.js'
 import {CompanionStore} from './store.js'
 import {WeixinClient} from './ilink.js'
@@ -41,64 +46,44 @@ export function managementRequest(req) {
   } catch { return false }
 }
 
-async function readBody(req) {
-  if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Error('请求格式无效。')
-  const parts=[]
-  let size=0
-  for await (const item of req) {
-    size += item.length
-    if (size>4096) throw new Error('请求过长。')
-    parts.push(item)
-  }
-  const data=JSON.parse(Buffer.concat(parts).toString('utf8'))
-  if (!data || Array.isArray(data) || typeof data !== 'object') throw new Error('请求格式无效。')
-  return data
-}
-
-async function qrImage(text) {
-  if (typeof text !== 'string' || text.length>4096) throw new Error('微信二维码格式无效。')
-  const app = path.join(process.resourcesPath || path.join(path.dirname(process.execPath),'resources'),'app','package.json')
-  const roots = [import.meta.url, app]
-  if (process.argv[1] && path.isAbsolute(process.argv[1])) roots.push(process.argv[1])
-  let qr
-  for (const root of roots) {
-    try { qr = createRequire(root)('qrcode'); break } catch (error) { if(error.code!=='MODULE_NOT_FOUND') throw error }
-  }
-  if (!qr) throw new Error('缺少本地二维码组件 qrcode。')
-  return qr.toDataURL(text,{width:260,margin:4,errorCorrectionLevel:'M'})
-}
-
-function json(res,code,data) {
-  res.writeHead(code,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'})
-  res.end(JSON.stringify(data))
+function admitted(host,req,peer){
+  if(!managementRequest(req))return false
+  if(req.method==='POST'&&!req.headers.origin)return false
+  try{return !!peer||!('rejection' in host.connection.admit(req))}catch{return false}
 }
 
 export function apply(ctx,work) {
-  ctx.inject(['credentials','sessionController','workspaceRegistry','webServer'], host => {
+  ctx.inject(['credentials','sessionController','workspaceRegistry','webServer','connection'], host => {
     const store = new CompanionStore(host.credentials)
-    const dot = new Companion(host,store,new WeixinClient(),work)
-    const ready = store.tail.then(()=>dot.start())
+    const dot = new Companion(host,store,new WeixinClient(),work,new ComputerControl(host,store))
+    const dog = new DogService(host,store,dot,work)
+    const deploy = new Deployment(store)
+    const speech = new SpeechService(host)
+    const ready = dog.start()
     ready.catch(()=>{})
-    host.effect(()=>()=>dot.close(),'dsh-x: disconnect personal assistant worker')
+    host.effect(()=>()=>{dog.close();deploy.close();speech.close()},'dsh-x: close Dog and channel workers')
+    host.on('agent/assistant-stream',({agent,frame})=>dog.chat.frame(agent?.session,frame),{global:true})
     host.on('session/event',(session,event)=>{
+      dog.chat.event(session,event)
       if (session.id === store.value.sessionId && event.type === 'turn/end') void dot.flush()
-    })
+    },{global:true})
     host.on('approval/request',(req,next)=>dot.approval(req,next),{prepend:true})
     host.on('user-questions/request',(req,next)=>dot.ask(req,next),{prepend:true})
     host.inject(['systemPrompt'],child=>{
-      child.systemPrompt.section({name:'dsh-x:personal-assistant',order:510,text:({agent})=>profileText(store.value,agent?.session?.id)})
+      if(child.systemPrompt.context&&child.on)installMemoryHooks(child,dog.turns)
+      child.systemPrompt.section({name:'dsh-x:personal-assistant',order:510,interpolate:false,text:({agent})=>profileText(store.value,agent?.session?.id)})
     })
     host.inject(['commands'],child=>{
-      child.commands.register({name:'dot', definitionId:'dsh-x/personal-assistant',
-        description:'把当前会话设为个人助理，管理个人偏好和手机微信连接',
+      for(const name of ['dog','dot'])child.commands.register({name, definitionId:name==='dot'?'dsh-x/personal-assistant':'dsh-x/dog',
+        description:'将当前会话交给 Dog，管理偏好和消息渠道',
         input:{hint:'[bind | 记忆 | 记住 偏好 | 忘记 编号 | 电脑 | 停止电脑]'},
         handler:async ({agent,rawInput})=>{
           await ready
           const text = (rawInput || '').trim()
           if(text==='bind' || text==='绑定'){
-            try { await dot.select(agent.session.id,'所选 DSH 会话') }
+            try { await dot.select(agent.session.id,'所选 DSH 会话');dog.chat.sync() }
             catch(e){return {kind:'error',text:e.message}}
-            return {kind:'success',text:'已选定这段助理对话。打开「插件 → 个人助理 · 微信」扫码连接。'}
+            return {kind:'success',text:'已选定这段助理对话。打开侧栏的「Dog 助手」连接微信或 QQ。'}
           }
           if (store.value.sessionId === agent.session.id) {
             if(text==='电脑') return {kind:'success',text:dot.computer.statusText()}
@@ -109,25 +94,30 @@ export function apply(ctx,work) {
               await store.change(s=>{if(s.sessionId===agent.session.id)result=editPreferences(s.preferences,arg[1],(arg[2]||'').trim())})
               return {kind:'success',text:result || '当前助理会话已更换。'}
             }
-            return {kind:'success',text:'这是你的个人助理会话。可用 /goal 设置长期目标，或用 /dot 记住 加上一条偏好。微信连接可在插件页管理。'}
+            return {kind:'success',text:'这是你的个人助理会话。可用 /goal 设置长期目标，或用 /dot 记住 加上一条偏好。渠道连接可在「Dog 助手」管理。'}
           }
-          return {kind:'success',text:'输入 /dot bind 选用当前会话，或在「插件 → 个人助理 · 微信」新建独立会话。'}
+          return {kind:'success',text:'输入 /dog bind 选用当前会话，或在侧栏的「Dog 助手」新建独立会话。'}
         }})
     })
     let setup = Promise.resolve()
-    async function handler(req,res) {
-      if (!managementRequest(req)) return json(res,403,{error:'仅限本机 DSH 界面。'})
+    async function handler(req,res,peer) {
+      if (!admitted(host,req,peer)) return json(res,403,{error:'仅限本机 DSH 界面。'})
       const endpoint = new URL(req.url || '/', 'http://localhost').pathname.slice(ROUTE.length)
       try { await ready } catch { return json(res,503,{error:'DSH 凭据服务暂不可用。'}) }
       if (req.method==='GET' && endpoint==='/status') return json(res,200,dot.publicState())
       if (req.method!=='POST') return json(res,405,{error:'不支持此请求。'})
       try {
-        const body=await readBody(req)
+        if(endpoint.startsWith('/voice/'))return await speech.handle(endpoint.slice(6),req,res)
+        const body=await readJson(req)
+        if(endpoint.startsWith('/dog/'))return await dog.handle(endpoint.slice(4),body,res)
+        if(endpoint.startsWith('/deploy/'))return json(res,200,await deploy.action(endpoint.slice(7),body))
+        if(endpoint.startsWith('/cloud/'))return await deploy.proxy(endpoint.slice(6),body,res)
         const action = setup.then(async ()=>{
           if (endpoint==='/create'){
             if(store.value.sessionId) return
             const {sessionId}=await createPersonalSession(host,personalDirectory())
             await dot.select(sessionId,'个人助理')
+            dog.chat.sync()
             await host.sessionController.rename({sessionId,title:'个人助理'})
           } else if(endpoint==='/open') {
             await prepareOpen(host,store.value.sessionId,personalDirectory())
@@ -143,6 +133,7 @@ export function apply(ctx,work) {
         await action
         return json(res,200,dot.publicState())
       } catch (error) {
+        if(error instanceof DogError||/^\/(dog|cloud|deploy|voice)\//.test(endpoint))return failure(res,error)
         // Network errors can contain bind URLs. Return only our own operator-facing messages.
         const safe = /^(请先|请填写|电脑操作|微信已经绑定|缺少本地二维码组件|微信暂未提供|未知操作|DSH 无法|请求格式无效|请求过长|微信二维码格式无效)/u.test(error?.message)
         return json(res,400,{error:safe?error.message:'操作未完成。请重试，并检查本机能否连接微信。'})

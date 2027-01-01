@@ -1,4 +1,5 @@
 # Local runtime state and personal configuration
+/runtime/moyuan-core/
 node_modules/
 .pnpm-store/
 .dsh/

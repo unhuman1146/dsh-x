@@ -1,5 +1,5 @@
 // Read-only quota rings share the host cache. Credentials never enter the browser.
-export function createUsage(require, profilePage) {
+export function createUsage(require, profilePage, Feedback) {
     const React = require("react")
     const h = React.createElement
 
@@ -528,6 +528,7 @@ export function createUsage(require, profilePage) {
             ()=>navigation.open({section:'general'})):null,
           profilePage||local||navigation?item('个人资料','M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0M15.5 9a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M5.5 19a7 5 0 0 1 13 0',
             ()=>{if(!profilePage?.open())edit()}):null),mount):null,
+        Feedback?h(Feedback,{mount,button,close}):null,
         editing&&local?portal(h(LocalProfile,{profile,save:value=>{setProfile(value);setEditing(false)},cancel:()=>setEditing(false)}),button.ownerDocument.body):null)
     }
 

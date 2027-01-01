@@ -125,8 +125,10 @@ export function createProfile(require, stats) {
 
   function compact(n) {
     if(!Number.isFinite(n))return '—'
-    const unit=n>=1e8?1e8:n>=1e4?1e4:1
-    return unit===1?String(n):Number((n/unit).toFixed(1))+(unit===1e8?'亿':'万')
+    if(n<1e4)return String(n)
+    // Promote a rounded 10000万 to 1亿.
+    const wan=Math.round(n/100)/100
+    return wan<1e4?wan+'万':Math.round(n/1e6)/100+'亿'
   }
   function duration(ms) {
     if(!Number.isFinite(ms))return '—'
@@ -134,12 +136,12 @@ export function createProfile(require, stats) {
     if(!minutes)return Math.floor(ms/1000)+' 秒'
     return (minutes>=60?Math.floor(minutes/60)+' 小时 ':'')+minutes%60+' 分'
   }
-  const exact=n=>Number(n).toLocaleString('zh-CN')+' Token'
   function summary(data) {
     const p=data?.profile
+    const total=compact(data?.totals?.totalTokens),peak=compact(p?.peak)
     return [
-      ['累计 Token 数',compact(data?.totals?.totalTokens),data?.totals?exact(data.totals.totalTokens):''],
-      ['Token 用量峰值',compact(p?.peak),p?'单日最高 '+exact(p.peak):''],
+      ['累计 Token 数',total,data?.totals?total+' Token':''],
+      ['Token 用量峰值',peak,p?'单日最高 '+peak+' Token':''],
       ['最长任务用时',duration(p?.longestMs),'已结束的单轮任务中，开始到结束的最长时间'],
       ['最长连续天数',p?p.bestStreak+' 天':'—','连续产生 Token 用量的最长天数'],
       ['当前连续天数',p?p.streak+' 天':'—','截至今天的连续天数，今天尚未使用时保留昨天的记录'],
@@ -177,7 +179,7 @@ export function createProfile(require, stats) {
     const value=row=>mode===2?row.cumulative:row.tokens
     const max=Math.max(1,...entries.map(value))
     const buttons=entries.map((row,i)=>{
-      const amount=value(row),label=(mode===2?'截至 '+row.label.slice(-10):row.label)+' · '+exact(amount)
+      const amount=value(row),label=(mode===2?'截至 '+row.label.slice(-10):row.label)+' · '+compact(amount)+' Token'
       const level=amount===0?0:Math.max(1,Math.ceil(5*Math.sqrt(amount/max)))
       const reveal=()=>show({text:label,x:((mode===0?Math.floor(i/7):i)+.5)*100/53})
       return h('button',{type:'button',key:mode+'-'+i,'aria-label':label,tabIndex:i===entries.length-1?0:-1,

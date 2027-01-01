@@ -1,0 +1,77 @@
+--- a/crates/moyuan-store/src/lock.rs
++++ b/crates/moyuan-store/src/lock.rs
+@@ -72,6 +72,9 @@
+ fn open(path: &Path) -> io::Result<File> {
+     let mut options = OpenOptions::new();
+     options.append(true).create(true);
++    // Windows File::try_lock requires more than append-only access.
++    #[cfg(windows)]
++    options.read(true);
+     // what a lock file sits beside is private; it is too
+     #[cfg(unix)]
+     {
+--- a/crates/moyuan/src/audit.rs
++++ b/crates/moyuan/src/audit.rs
+@@ -183,8 +183,23 @@
+             return Ok(Self::start());
+         }
+         let window = len.min(TAIL);
+-        // the log is opened for writing alone: read it through another handle
+-        let mut read = File::open(log)?;
++        // A Windows byte-range lock also excludes fresh readers in the same
++        // process. Read from the locked file object, keeping append semantics.
++        let reader = || {
++            if cfg!(windows) {
++                file.try_clone()
++            } else {
++                File::open(log)
++            }
++        };
++        let whole = || -> std::io::Result<Vec<u8>> {
++            let mut input = reader()?;
++            input.rewind()?;
++            let mut bytes = Vec::new();
++            input.read_to_end(&mut bytes)?;
++            Ok(bytes)
++        };
++        let mut read = reader()?;
+         read.seek(SeekFrom::End(-(window as i64)))?;
+         let mut tail = Vec::with_capacity(window as usize);
+         read.read_to_end(&mut tail)?;
+@@ -198,7 +213,7 @@
+                     return Ok(Self::start());
+                 }
+                 // a line longer than the window
+-                None => tail = std::fs::read(log)?,
++                None => tail = whole()?,
+                 Some(last_newline) => {
+                     let from = tail[..last_newline]
+                         .iter()
+@@ -207,7 +222,7 @@
+                     if from > 0 || base == 0 {
+                         break (from, last_newline);
+                     }
+-                    tail = std::fs::read(log)?;
++                    tail = whole()?;
+                 }
+             }
+             base = 0;
+@@ -294,6 +309,9 @@
+         // who did what, and of whom: for the owner's eyes
+         let mut options = std::fs::OpenOptions::new();
+         options.create(true).append(true);
++        // hold() locks a clone of this handle. Keep append semantics on Windows.
++        #[cfg(windows)]
++        options.read(true);
+         #[cfg(unix)]
+         {
+             use std::os::unix::fs::OpenOptionsExt as _;
+@@ -304,6 +322,8 @@
+             .map_err(|e| Error::new(ErrorKind::Os, e.to_string()))?;
+         let said =
+             |e: std::io::Error| Error::new(ErrorKind::Os, format!("{}: {e}", path.display()));
++        #[cfg(windows)]
++        let _held = moyuan_store::lock::hold(&file).map_err(said)?;
+         let mut head = Head::at_end(&file, path).map_err(said)?;
+         // said at once, when the log does not end where it was last left
+         let found = head

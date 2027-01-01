@@ -3,7 +3,7 @@ export function createCompanion(require) {
   const {createElement:h,useEffect,useState,useRef} = React
   const ns = 'dshPersonalAssistant'
   const zh = {
-    title:'个人助理 · 微信', summary:'在微信和桌面继续同一段 DSH 对话', create:'新建助理会话',
+    title:'个人助理 · 微信', summary:'用 Dog 连接微信、QQ 和自写前端', create:'新建助理会话',dog:'打开 Dog 助手',
     choose:'也可以在已有对话输入 /dot bind。', open:'打开助理对话', connect:'用微信扫码连接',
     cancel:'取消扫码', disconnect:'解除微信绑定', confirm:'确认解除', keep:'保留连接', refresh:'重新获取二维码',
     waiting:'请用自己的手机微信扫一扫。', scanned:'已扫码，请在手机上确认。', pin:'输入手机上显示的验证码',
@@ -18,7 +18,7 @@ export function createCompanion(require) {
     pcPending:'请在 Windows 控制面板点「允许整机操作」。',pcActive:'整机操作已开启。也可以在微信发 /停止电脑。',
   }
   const en = {
-    title:'Personal assistant · WeChat', summary:'Continue one DSH conversation on desktop and WeChat', create:'Create assistant conversation',
+    title:'Personal assistant · WeChat', summary:'Connect WeChat, QQ and your own frontend to Dog', create:'Create assistant conversation',dog:'Open Dog',
     choose:'You can also enter /dot bind in an existing conversation.',open:'Open conversation',connect:'Connect with WeChat',
     cancel:'Cancel pairing',disconnect:'Disconnect WeChat',confirm:'Confirm disconnect',keep:'Keep connection',refresh:'Get a new QR code',
     waiting:'Scan with your own WeChat app.',scanned:'Scanned. Confirm on your phone.',pin:'Verification code shown on your phone',
@@ -39,7 +39,7 @@ export function createCompanion(require) {
     if (!res.ok) throw new Error(result.error || ('HTTP '+res.status))
     return result
   }
-  function Card({view,t,open}) {
+  function Card({view,t,open,dog}) {
     const [state,setState]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
     const [pin,setPin]=useState(''),[confirm,setConfirm]=useState(false),[retry,setRetry]=useState(0)
     const generation=useRef(0)
@@ -79,7 +79,7 @@ export function createCompanion(require) {
     const key=state.linked?(state.health==='login-expired'?'auth':state.health==='reconnecting'?'reconnecting':
       state.health==='delivery-delayed'?'delayed':state.contacted?'online':'first'):stage || (state.sessionId?'caption':'initial')
     return h('div',{style:{display:'grid',justifyItems:'start',gap:10,lineHeight:1.5}},
-      note(t(key)),error&&h('div',{role:'alert'},error),
+      dog&&button('dog',dog),note(t(key)),error&&h('div',{role:'alert'},error),
       !state.sessionId&&h('span',null,t('choose')),
       state.sessionId&&!stage&&state.goals&&h('span',null,t('goalHint')),
       state.sessionId&&!stage&&h('span',null,t(state.scheduledTasks?'scheduleHint':'noSchedule')),
@@ -102,6 +102,6 @@ export function createCompanion(require) {
     ctx.effect(()=>ctx.locale.register(ns,{zh,en}),'personal assistant copy')
     const t=ctx.locale.bind(ns)
     ctx.slots.inject('plugins.item',()=>ctx.slots.register({name:'plugins.item',id:'dsh-x-personal-assistant',order:78,label:()=>t('title'),locale:ns,
-      inject:()=>({t,open:ctx.get('uiWorkspace') ? id=>ctx.get('uiWorkspace').openSession(id) : undefined})}, Card))
+      inject:()=>({t,dog:()=>ctx.get('layout')?.selectPanel('dshx-dog'),open:ctx.get('uiWorkspace') ? id=>ctx.get('uiWorkspace').openSession(id) : undefined})}, Card))
   }}
 }

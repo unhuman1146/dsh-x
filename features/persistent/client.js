@@ -120,16 +120,92 @@ export function createPersistent(require) {
 
   const icon=(d,size=14,solid=false)=>h('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:solid?'currentColor':'none',
     stroke:'currentColor',strokeWidth:solid?1.9:1.8,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d}))
-  // Stable particle positions across status refreshes, with no JS animation loop.
-  const stars=Array.from({length:33},(_,i)=>{
-    const unit=n=>Math.abs(Math.sin((i+1)*n)*10000)%1
-    const size=1.3+unit(2)*2.2
-    return h('i',{key:i,style:{left:0,top:0,width:size,height:size,offsetPath:'ellipse('+(39+unit(17)*8)+'% '+(24+unit(11)*14)+'% at 50% 50%)',offsetDistance:(i*100/33)+'%',
-      animationDelay:-unit(3)*9+'s',animationDuration:5.6+unit(5)*4.2+'s'}})
+  // Keep each particle's phase across host polling and slider re-renders.
+  const seed=(i,n)=>Math.abs(Math.sin((i+1)*n)*10000)%1
+  const stars=Array.from({length:34},(_,i)=>{
+    const size=1+seed(i,2)*1.9
+    const phase=(i*.618033989)%1,period=5.8+seed(i,5)*3.8
+    const path='ellipse('+(36+seed(i,17)*12)+'% '+(15+seed(i,11)*25)+'% at 50% 50%)'
+    return h('i',{key:i,style:{width:size,height:size,offsetPath:path,offsetDistance:phase*100+'%',
+      animationDelay:-phase*period+'s',animationDuration:period+'s'}})
   })
+  // A 96px repeating strip gives the same pixel speed at every fill width.
+  const dust=Array.from({length:11},(_,i)=>{
+    const size=1.1+seed(i,7)*1.1
+    return h('i',{key:i,style:{width:size,height:size,left:i*96/11,top:2+seed(i,3)*17,
+      opacity:.42+seed(i,13)*.47}})
+  })
+  function trail(level){
+    return h('span',{className:'dx-trail'},
+      h('span',{className:'dx-dust'},dust),
+      Array.from({length:level},(_,i)=>h('i',{key:i,className:'dx-beacon',style:{
+        left:(i+.5)/level*100+'%',top:9+seed(i,2)*5,
+        '--radius':(2.6+seed(i,9)*2.5)+'px',
+        animationDelay:-(i+.3)*1.39+'s',animationDuration:1.7+seed(i,5)*1.3+'s'}})))
+  }
+
+  // Ramp existing timelines in place so a second click can reverse an
+  // unfinished acceleration without jumping to a different particle phase.
+  function runParticles(node,ultra,speed){
+    let frame,entrance=[]
+    function stop(){
+      cancelAnimationFrame(frame)
+      for(const a of entrance)if(a.playState==='paused')a.play()
+      entrance=[]
+    }
+    const sync=()=>{
+      stop()
+      const ramps=[]
+      for(const a of node.getAnimations({subtree:true})){
+        if(a.transitionProperty&&a.effect.target.classList.contains('dx-trail')){
+          a.pause()
+          entrance.push(a)
+          continue
+        }
+        if(a.animationName==='dx-orbit'){
+          a.updatePlaybackRate(speed?2:1)
+          continue
+        }
+        const stream=a.animationName==='dx-stream'
+        if(!stream&&a.animationName!=='dx-float')continue
+        // The strip moves 96px in 1.2s. Ultra starts at half speed and
+        // the bolt doubles both the strip and the brighter orbiting dots.
+        const target=ultra?(stream?0.5:1)*(speed?2:1):1
+        const from=a.currentTime===0?target*.22:a.playbackRate
+        if(from!==target)ramps.push({a,from,target})
+      }
+      if(!ramps.length&&!entrance.length)return
+      let last=performance.now(),elapsed=0
+      function ramp(now){
+        // A slow first paint must not skip the entire reveal.
+        const dt=Math.min(40,Math.max(0,now-last))
+        last=now
+        elapsed+=dt
+        entrance=entrance.filter(a=>{
+          a.currentTime+=dt
+          if(a.currentTime<a.effect.getTiming().duration)return true
+          a.finish()
+          return false
+        })
+        const t=Math.min(1,elapsed/380)
+        const ease=t*t*(3-2*t)
+        for(const {a,from,target} of ramps)a.playbackRate=from+(target-from)*ease
+        if(t<1||entrance.length)frame=requestAnimationFrame(ramp)
+      }
+      ramp(last)
+    }
+    const query=window.matchMedia('(prefers-reduced-motion: reduce)')
+    sync()
+    query.addEventListener('change',sync)
+    return()=>{stop();query.removeEventListener('change',sync)}
+  }
 
   const boltState=new Map()
   const edgeListeners=new Set()
+  function subscribeBolt(listener){
+    edgeListeners.add(listener)
+    return()=>edgeListeners.delete(listener)
+  }
   function remember(key,value){
     boltState.delete(key)
     if(value!==undefined)boltState.set(key,value)
@@ -174,42 +250,45 @@ export function createPersistent(require) {
     @media(prefers-reduced-motion:reduce){[data-composer-card][data-dx-rgb]::before{animation:none}}
     @media(forced-colors:active){[data-composer-card][data-dx-rgb]::before{display:none}}
   `
-  function FastBolt({identity,fast,active,change,disabled}){
-    const [rgb,setRgb]=useState(()=>boltState.get(identity)==='rgb')
+  function FastBolt({identity,fast,active,change,disabled,lockedBoost,mode}){
     const [message,setMessage]=useState('')
     const [writing,setWriting]=useState(false)
     const id='dshx-rgb-'+React.useId().replace(/[^\w-]/g,'')
-    const lit=fast?active:rgb
     useEffect(()=>{
       if(!message)return
       const timeout=setTimeout(()=>setMessage(''),2600)
       return()=>clearTimeout(timeout)
     },[message])
+    useEffect(()=>{setMessage('')},[mode])
     async function click(){
       if(writing)return
       setMessage('')
+      if(lockedBoost){
+        lockedBoost(!active)
+        if(!active)setMessage(mode+'粒子已加速至 2×')
+        return
+      }
       if(!fast){
-        setRgb(!rgb);remember(identity,rgb?undefined:'rgb')
-        if(!rgb)setMessage('有RGB，速度立增30%！（迫真）')
+        remember(identity,active?undefined:'rgb')
+        if(!active)setMessage('有RGB，速度立增30%！（迫真）')
         return
       }
       if(disabled)return
       setWriting(true)
       try{
-        if(await change()){
-          if(!active)setMessage('这个真有快速模式，给你加速了')
-        }else setMessage('快速模式未能切换')
+        if(!await change())setMessage('快速模式未能切换')
+        else if(!active)setMessage('这个真有快速模式，给你加速了')
       }finally{setWriting(false)}
     }
-    const title=fast?(active?'关闭快速模式':'开启快速模式'):'RGB 闪电 · 仅视觉效果'
-    const paint=lit?'url(#'+id+')':'currentColor'
+    const title=lockedBoost?mode+'粒子加速 · 仅视觉效果':fast?(active?'关闭快速模式':'开启快速模式'):'RGB 闪电 · 仅视觉效果'
+    const paint=active?'url(#'+id+')':'currentColor'
     return h('span',{className:'dx-bolt-box'},
-      h('button',{type:'button',className:'dx-bolt','aria-pressed':!!lit,'aria-label':title,title,
-        'aria-disabled':writing||!!fast&&disabled||undefined,onClick:click},
+      h('button',{type:'button',className:'dx-bolt','aria-pressed':!!active,'aria-label':title,title,
+        'aria-disabled':writing||!!fast&&!lockedBoost&&disabled||undefined,onClick:click},
         h('svg',{width:16,height:16,viewBox:'0 0 24 24','aria-hidden':true},
           h('defs',null,h('linearGradient',{id,x1:'0%',y1:'0%',x2:'88%',y2:'92%'},
             ['#ff2975','#ffb900','#1ed287','#167dff','#b32bff'].map((color,i)=>h('stop',{key:i,offset:i/4,stopColor:color})))),
-          h('path',{d:'M14 2 3.9 14h7.3L10 22l10.1-12h-7.3Z',stroke:paint,fill:lit?paint:'none',strokeWidth:2,strokeLinejoin:'round'}))),
+          h('path',{d:'M14 2 3.9 14h7.3L10 22l10.1-12h-7.3Z',stroke:paint,fill:active?paint:'none',strokeWidth:2,strokeLinejoin:'round'}))),
       message?h('span',{className:'dx-bolt-note',role:'status'},message):null)
   }
 
@@ -292,33 +371,51 @@ export function createPersistent(require) {
   }
 
 
-  function SliderHeader({bolt,hasUltra,expanded,label,fixed,modelName,openModel,restore,warning,disabled,defaultName}){
-    const model=h('span',{className:'dx-name'},modelName)
+  function SliderHeader({bolt,ultra,expanded,label,fixed,modelName,openModel,restore,warning,disabled,defaultName}){
+    const title=fixed?'持续模式 · 已固定推理等级 '+label:label
+    const modelProps=openModel?{type:'button','aria-expanded':!!expanded,onClick:openModel,
+      'aria-label':title+' · 选择模型 · '+modelName}:{}
     return h('div',{className:'dx-header'},
       h('div',{className:'dx-head'},
         bolt,
-        h('strong',{title:fixed?'已固定推理等级 · '+label:label},fixed?'持续模式':label),
+        h(openModel?'button':'span',{className:'dx-model',title:title+' · '+modelName,...modelProps},
+          h('strong',null,fixed?'Persistent':label),
+          h('span',{className:'dx-sub'},h('span',{className:'dx-name'},modelName),
+            openModel?icon('m8 5 7 7-7 7',11):null)),
         h('button',{type:'button',className:'dx-reset',disabled:disabled||fixed||!restore,
           'aria-label':'恢复默认推理等级',title:fixed?'持续模式已固定推理等级':'恢复默认推理等级 · '+defaultName,
           onClick:restore},icon('M3.5 4.5v5h5 M3.8 9a9 9 0 1 1-.4 5.2'))),
-      h('div',{className:'dx-sub'},
-        openModel?h('button',{type:'button',className:'dx-model','aria-expanded':!!expanded,onClick:openModel,title:modelName,'aria-label':'选择模型 · '+modelName},
-          model,icon('m8 5 7 7-7 7',11)):model,
-        hasUltra&&!fixed?h('span',{className:'dx-ultra-hint','aria-hidden':true},'Ultra · 最高档 + 团队协作'):null,
-        warning?h('span',{className:'dx-warning',role:'status'},'持续模式可能消耗更多额度'):null))
+      (ultra&&!fixed)||warning?h('div',{className:'dx-warning',role:'status'},
+        fixed?'持续模式可能消耗更多额度':'使用额度消耗更快'):null)
   }
 
 
   // The native range owns focus, keyboard steps and accessibility. Pointer movement
   // changes only the visual track until release, so a drag sends one selection.
-  function EffortSlider({choices,index,busy,title,select,fixed,modelName,openModel,defaultIndex,warning,toggle,bolt,expanded,inline}){
-    const rail=useRef(null),gesture=useRef(null),keyStep=useRef(null)
+  function EffortSlider({choices,index,busy,title,select,fixed,speed,modelName,openModel,defaultIndex,warning,toggle,bolt,expanded,inline}){
+    const rail=useRef(null),gesture=useRef(null),keyStep=useRef(null),sky=useRef(null)
     const [preview,setPreview]=useState(null)
+    const [hover,setHover]=useState(null)
     const [saving,setSaving]=useState(false)
     const sending=useRef(false)
     const last=choices.length-1
     const shown=Math.min(last,preview??index)
     const disabled=fixed||busy||saving
+    const ultra=!!choices[shown]?.ultra
+    const motion=fixed?'orbit':ultra?'ultra':speed?'speed':undefined
+    useLayout(()=>{
+      const node=fixed?sky.current:rail.current
+      if(motion&&!expanded&&node?.getAnimations)return runParticles(node,ultra,speed)
+    },[motion,ultra,speed,expanded])
+    function point(e){
+      if(disabled||e.pointerType==='touch'||gesture.current||last<1)return
+      const box=rail.current.getBoundingClientRect()
+      if(!box.width)return
+      const gap=box.width/last
+      const tick=Math.max(0,Math.min(last,Math.round((e.clientX-box.left)/gap)))
+      const distance=Math.hypot(e.clientX-box.left-gap*tick,e.clientY-box.top-box.height/2)
+      setHover(distance<=(tick===shown?14:Math.min(9,gap/2))?tick:null)
+    }
     function reset(){
       const g=gesture.current
       gesture.current=null
@@ -353,6 +450,7 @@ export function createPersistent(require) {
     function down(e){
       if(disabled||gesture.current||e.button!==0||e.isPrimary===false)return
       e.preventDefault()
+      setHover(null)
       const input=e.currentTarget
       input.focus({preventScroll:true})
       const {left,width}=rail.current.getBoundingClientRect()
@@ -391,16 +489,12 @@ export function createPersistent(require) {
       rail.current?.previousElementSibling?.focus({preventScroll:true})
       void commit(defaultIndex)
     }
-    return h('div',{className:'dx-effort','data-disabled':disabled||undefined},
-      h(SliderHeader,{bolt,expanded,hasUltra:choices[last]?.ultra,label,fixed,modelName,openModel,restore,warning,disabled,defaultName:choices[defaultIndex]?.label||'默认'}),
+    return h('div',{className:'dx-effort','data-disabled':disabled||undefined,'data-motion':motion},
+      h(SliderHeader,{bolt,expanded,ultra,label,fixed,modelName,openModel,restore,warning,disabled,defaultName:choices[defaultIndex]?.label||'默认'}),
       h('div',{className:'dx-effort-row'},
-        last>0?h('div',{className:'dx-hit',
-          onPointerMove:e=>{
-            if(fixed||!choices[last]?.ultra)return
-            const rect=rail.current.getBoundingClientRect()
-            e.currentTarget.toggleAttribute('data-end',e.clientX>rect.right-rect.width/(2*last))
-          },onPointerLeave:e=>e.currentTarget.removeAttribute('data-end')},
+        last>0?h('div',{className:'dx-hit',onPointerMove:point,onPointerLeave:()=>setHover(null)},
           h('input',{type:'range',min:0,max:last,step:1,value:shown,autoFocus:!fixed&&!inline,disabled:fixed,
+            title:choices[hover]?.ultra?'Ultra · 最高档 + 团队协作':choices[hover]?.label,
             'aria-label':title,'aria-valuetext':label,'aria-disabled':disabled||undefined,
             onPointerDown:down,onPointerMove:move,onPointerUp:up,onPointerCancel:cancel,onLostPointerCapture:cancel,
             onKeyDown:keyDown,onKeyUp:e=>{if(keys.includes(e.key))keyEnd()},
@@ -411,12 +505,13 @@ export function createPersistent(require) {
               if(keyStep.current==null)void commit(i)
               else{keyStep.current=i;setPreview(i)}
             }}),
-          h('div',{className:'dx-rail',ref:rail,style:{'--snap':shown/last*100+'%'},'aria-hidden':true},
-            h('div',{className:'dx-fill'}),
-            choices.map((c,i)=>h('i',{key:i,title:c.label,'data-ultra':c.ultra||undefined,'data-filled':i<=shown||undefined,style:{left:i/last*100+'%'}})),
-            h('b',{className:'dx-thumb'}))
+          h('div',{className:'dx-rail',ref:rail,style:{'--snap':shown/last*100+'%','--step':100/last+'%'},'aria-hidden':true},
+            h('div',{className:'dx-fill'},fixed?null:trail(shown+1)),
+            choices.map((c,i)=>h('i',{key:i,className:'dx-tick',title:c.label,'data-ultra':c.ultra||undefined,
+              'data-hot':!disabled&&hover===i&&i!==shown||undefined,'data-filled':i<=shown||undefined,style:{left:i/last*100+'%'}})),
+            h('b',{className:'dx-thumb','data-hot':!disabled&&hover===shown||undefined}))
         ):h('div',{className:'dx-unavailable'},'当前模型没有可调节的推理等级。'),
-        h('div',{className:'dx-sky','aria-hidden':true},fixed?stars:null),
+        h('div',{className:'dx-sky',ref:sky,'aria-hidden':true},fixed?stars:null),
         toggle)
     )
   }
@@ -437,44 +532,63 @@ export function createPersistent(require) {
   .dx-pane button:disabled,.dx-pane button[aria-disabled=true]{cursor:default}
   .dx-pane svg{flex-shrink:0;display:block}
   .dx-pane[data-keys] button:focus-visible,.dx-pane[data-keys] .dx-hit input:focus-visible+.dx-rail .dx-thumb{outline:2px solid var(--dx-blue);outline-offset:2px}
-  .dx-pane .dx-head{display:grid;grid-template-columns:22px minmax(0,1fr) 22px;align-items:center;text-align:center;gap:4px;height:22px}
+  .dx-pane .dx-head{display:grid;grid-template-columns:24px minmax(0,1fr) 24px;align-items:start;text-align:center;gap:4px}
   .dx-pane .dx-head strong,.dx-pane .dx-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .dx-pane .dx-head strong{font-size:14px;line-height:20px;font-weight:500;color:var(--dx-blue);transition:color .18s}
   .dx-pane[data-on] .dx-head strong{color:var(--dx-violet);font-weight:600}
-  .dx-pane .dx-bolt,.dx-pane .dx-reset{display:grid;place-items:center;width:22px;height:22px;border-radius:50%}
+  .dx-pane .dx-bolt,.dx-pane .dx-reset{display:grid;place-items:center;width:28px;height:28px;margin-top:-2px;border-radius:50%;color:var(--dx-muted)}
   .dx-pane .dx-bolt{margin-left:-3px}
-  .dx-pane .dx-reset{margin-left:3px;color:var(--dx-muted);opacity:.78}
+  .dx-pane .dx-reset{margin-left:-1px;opacity:.78}
   .dx-pane .dx-reset:hover:enabled{color:var(--dx-ink);opacity:1}
   .dx-pane .dx-reset svg{transition:transform .24s var(--dx-ease)}
   .dx-pane .dx-reset:active:enabled svg{transform:rotate(-65deg)}
-  .dx-pane .dx-sub,.dx-pane .dx-model{display:flex;align-items:center;justify-content:center;height:19px;gap:1px}
-  .dx-pane .dx-sub{font-size:12px;line-height:18px;color:var(--dx-muted);position:relative}
-  .dx-pane .dx-model{padding:0 5px;max-width:100%}
+  .dx-pane .dx-sub,.dx-pane .dx-model{display:flex;align-items:center;justify-content:center;gap:1px}
+  .dx-pane .dx-sub{font-size:12px;line-height:18px;color:var(--dx-muted);max-width:100%;transition:opacity .16s}
+  .dx-pane .dx-model{justify-self:center;flex-direction:column;padding:1px 6px;max-width:100%;min-width:0;border-radius:7px}
+  .dx-pane .dx-model:hover:enabled{background:color-mix(in srgb,var(--dx-ink) 6.5%,transparent)}
   .dx-pane .dx-model svg{opacity:.8}
-  .dx-pane .dx-warning{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;animation:dx-appear .2s ease-out}
-  .dx-pane .dx-sub:has(.dx-warning)>:first-child:not(:focus){opacity:0;pointer-events:none}
-  .dx-pane .dx-model:focus+.dx-warning{display:none}
-  .dx-pane .dx-effort-row{direction:ltr;display:flex;align-items:center;position:relative;gap:13px;margin-top:8px;min-height:29px}
+  .dx-pane .dx-warning{margin-top:3px;font-size:11.5px;line-height:16px;text-align:center;color:var(--dx-muted);animation:dx-appear .2s ease-out}
+  .dx-pane .dx-effort-row{direction:ltr;display:flex;align-items:center;position:relative;gap:9px;margin-top:8px;min-height:29px}
   .dx-pane .dx-hit,.dx-pane .dx-unavailable{flex:1;position:relative;display:grid;align-items:center;min-width:0;height:29px;transition:opacity .16s}
   .dx-pane .dx-unavailable{font-size:11px;color:var(--dx-muted)}
   .dx-pane .dx-hit input[type=range]{appearance:none;opacity:0;cursor:grab;position:absolute;inset:0;z-index:2;width:100%;height:100%;margin:0;touch-action:none}
   .dx-pane .dx-hit input[type=range]:active{cursor:grabbing}
   .dx-pane .dx-effort[data-disabled] input{cursor:default}
   .dx-pane .dx-rail{--x:var(--follow,var(--snap));position:relative;margin-inline:13px;height:24px;pointer-events:none}
-  .dx-pane .dx-rail::before,.dx-pane .dx-fill,.dx-pane .dx-thumb,.dx-pane .dx-rail i{position:absolute;display:block;border-radius:99px}
+  /* Leave a sliver for level one's light without moving any other stop.
+     Keep its center inside the first tick's original hit area. */
+  .dx-pane [data-motion=speed] .dx-rail{--x:max(min(22px,var(--step) * .4),var(--follow,var(--snap)))}
+  .dx-pane .dx-rail::before,.dx-pane .dx-fill,.dx-pane .dx-thumb,.dx-pane .dx-tick{position:absolute;display:block;border-radius:99px}
   .dx-pane .dx-rail::before{content:"";inset:0 -13px;background:var(--dx-track);box-shadow:inset 0 0 0 .6px #80808033}
-  .dx-pane .dx-fill{height:100%;left:-13px;width:calc(var(--x) + 13px);border-radius:12px 0 0 12px;background:#0069ca;transition:width .19s var(--dx-ease)}
-  .dx-pane .dx-rail i{top:50%;transform:translate(-50%,-50%);width:4px;height:4px;background:color-mix(in srgb,var(--dx-ink) 25%,transparent)}
-  .dx-pane .dx-rail i[data-filled]{background:#ffffff57}
+  .dx-pane .dx-fill{height:100%;left:-13px;width:calc(var(--x) + 13px);border-radius:12px 0 0 12px;background:#0788ff;transition:width .19s var(--dx-ease)}
+  .dx-pane .dx-tick{top:50%;transform:translate(-50%,-50%);width:4px;height:4px;background:color-mix(in srgb,var(--dx-ink) 25%,transparent);transition:transform .14s var(--dx-ease),opacity .12s}
+  .dx-pane .dx-tick[data-filled]{background:#ffffff57}
+  .dx-pane [data-motion] .dx-tick[data-filled]:not([data-hot]){opacity:0;transition:opacity .26s ease-in,transform .14s var(--dx-ease)}
+  .dx-pane .dx-tick[data-hot]{transform:translate(-50%,-50%) scale(2)}
+  .dx-pane .dx-tick[data-hot][data-filled]{background:#ffffffc4}
+  /* Reveal from the thumb toward the left with a soft edge. Keep the
+     particles moving through fade-out, then stop their timelines. */
+  .dx-pane .dx-trail{position:absolute;inset:0 13px 0 0;overflow:hidden;border-radius:12px 0 0 12px;
+    display:none;opacity:0;mask:linear-gradient(90deg,transparent 37%,#000 63%) 0% 50% / 270% 100% no-repeat;
+    transition:opacity .26s ease-out,mask-position 0s .26s,display .26s allow-discrete}
+  .dx-pane [data-motion] .dx-trail{display:block;opacity:1;mask-position:100% 50%;
+    transition:opacity .38s ease-out,mask-position .56s cubic-bezier(.35,.05,.18,1)}
+  @starting-style{.dx-pane [data-motion] .dx-trail{opacity:0;mask-position:0% 50%}}
+  .dx-pane .dx-trail i{display:block;position:absolute;border-radius:50%;background:#fff}
+  .dx-pane .dx-dust{position:absolute;inset:0;mask-image:linear-gradient(90deg,transparent,#000 9px,#000 calc(100% - 9px),transparent)}
+  .dx-pane .dx-dust i{box-shadow:96px 0 #fff,192px 0 #fff,288px 0 #fff;animation:dx-stream 1.2s linear infinite}
+  .dx-pane .dx-beacon{width:2.8px;height:2.8px;margin:-1.4px;box-shadow:0 0 3px #fff6;animation:dx-float linear infinite}
+  @keyframes dx-stream{to{transform:translateX(-96px)}}
+  @keyframes dx-float{from{transform:rotate(0turn) translateX(var(--radius))}to{transform:rotate(1turn) translateX(var(--radius))}}
   .dx-pane .dx-thumb{left:var(--x);top:50%;width:27px;height:27px;transform:translate(-50%,-50%);border:1px solid #0000000e;background:#fff;transition:left .19s var(--dx-ease),transform .14s,box-shadow .14s;box-shadow:var(--dx-knob)}
-  .dx-pane .dx-hit:hover .dx-thumb{box-shadow:0 2px 5px #0003,0 0 0 1px #00000017}
+  .dx-pane .dx-thumb[data-hot]{transform:translate(-50%,-50%) scale(1.07);box-shadow:0 2px 5px #0003,0 0 0 1px #00000017}
   .dx-pane .dx-rail[data-moving] .dx-thumb{transform:translate(-50%,-50%) scale(1.07);transition-property:transform,box-shadow}
   .dx-pane .dx-rail[data-moving] .dx-fill{transition:none}
-  .dx-pane .dx-sky{position:absolute;inset:50% 14px auto 0;height:24px;transform:translateY(-50%) scaleX(.86);transform-origin:right center;pointer-events:none;overflow:hidden;opacity:0;border-radius:12px 0 0 12px;background:linear-gradient(102deg,#49356f,#805bb3 47%,#8958d8 86%,#7549ae);transition:opacity .16s,transform .24s var(--dx-ease)}
-  .dx-pane .dx-sky i{position:absolute;display:block;border-radius:50%;background:#fff;opacity:.62;offset-rotate:0deg;animation:dx-orbit 7s linear infinite}
+  .dx-pane .dx-sky{position:absolute;inset:50% 14px auto 0;height:24px;transform:translateY(-50%) scaleX(.86);transform-origin:right center;pointer-events:none;overflow:hidden;opacity:0;border-radius:12px 0 0 12px;background:radial-gradient(ellipse 42% 160% at 51% 50%,#9163bfaa,transparent),linear-gradient(105deg,#3c216e,#4b2c7b 46%,#301353 91%);transition:opacity .16s,transform .24s var(--dx-ease)}
+  .dx-pane .dx-sky i{position:absolute;left:0;top:0;display:block;border-radius:50%;background:#fff;opacity:.62;offset-rotate:0deg;animation:dx-orbit 7s linear infinite}
   .dx-pane[data-on] .dx-sky{opacity:1;transform:translateY(-50%)}
   .dx-pane[data-on] .dx-hit,.dx-pane[data-on] .dx-unavailable{opacity:0;pointer-events:none}
-  .dx-pane .dx-infinity{border-radius:50%;width:28px;height:28px;z-index:2;position:relative;display:grid;flex:none;place-items:center;color:var(--dx-ink);background:var(--dx-track);border:.6px solid #80808026;transition:transform .16s,color .16s,background .16s,box-shadow .16s}
+  .dx-pane .dx-infinity{border-radius:50%;width:28px;height:28px;z-index:2;position:relative;display:grid;flex:none;place-items:center;color:var(--dx-muted);background:transparent;border:1px solid #8884;transition:transform .16s,color .16s,background .16s,box-shadow .16s}
   .dx-pane .dx-infinity:hover:enabled{transform:scale(1.055);background:color-mix(in srgb,var(--dx-ink) 15%,transparent)}
   .dx-pane .dx-infinity:active:enabled{transform:scale(.93)}
   .dx-pane .dx-infinity[aria-checked=true],.dx-pane .dx-infinity[aria-checked=true]:hover:enabled{color:#562e9d;background:white;border-color:#5b388528;box-shadow:var(--dx-knob)}
@@ -489,15 +603,12 @@ export function createPersistent(require) {
   @keyframes dx-pulse{from{box-shadow:0 0 0 1px #9862df85}to{box-shadow:0 0 0 6px #9862df00}}
   .dx-head{position:relative}
   .dx-pane .dx-bolt[aria-pressed=true] svg{filter:drop-shadow(0 0 3px #4b6df755);animation:dx-rgb 2.9s linear infinite}
-  .dx-bolt-note{position:absolute;inset:0 19px 0 22px;display:grid;place-items:center;color:var(--dx-ink);font-size:11.5px;white-space:nowrap;animation:dx-note-in .25s var(--dx-ease);pointer-events:none}
-  .dx-head:has(.dx-bolt-note) strong{visibility:hidden}
+  .dx-pane .dx-bolt-note{position:absolute;inset:22px 18px auto;line-height:18px;font-size:11.5px;white-space:nowrap;pointer-events:none;animation:dx-appear .24s var(--dx-ease)}
+  .dx-pane .dx-head:has(.dx-bolt-note) .dx-sub{opacity:0;transition:none}
   @keyframes dx-rgb{to{filter:drop-shadow(0 0 3px #4b6df755) hue-rotate(360deg)}}
-  @keyframes dx-note-in{from{opacity:0;transform:translate(-6px,3px)}}
   @keyframes dx-orbit{0%{offset-distance:0%;opacity:.45}50%{opacity:.94}100%{offset-distance:100%;opacity:.45}}
-  .dx-pane .dx-rail i[data-ultra]{width:12px;height:12px;clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%);background:#8d61dc}
-  .dx-pane[data-ultra]:not([data-on]) .dx-head strong{color:var(--dx-violet);font-weight:600}
-  .dx-pane[data-ultra] .dx-fill{background:linear-gradient(90deg,#0069ca,#8152d2)}
-  .dx-pane[data-ultra] .dx-thumb::before{content:'✦';display:block;text-align:center;line-height:25px;color:#744bcf;font-size:15px}
+  .dx-pane [data-motion=ultra] .dx-head strong{color:light-dark(#8645e8,#c7a1ff);font-weight:600}
+  .dx-pane [data-motion=ultra] .dx-fill{background:linear-gradient(102deg,#224ce8,#625cff 32%,#a47bff 62%,#7738ff)}
   .dx-pane[data-open] .dx-model svg{transform:rotate(90deg)}
   .dx-pane[data-open]{padding:4px;display:flex;flex-direction:column}
   .dx-pane[data-open] .dx-effort,.dx-pane[data-open]>.dx-note{display:none}
@@ -521,15 +632,12 @@ export function createPersistent(require) {
   .dx-question button{color:var(--dx-blue);padding:3px 7px}
   [data-model-menu]:has(.dx-pane[data-team]) button[data-model-menu-pane="agent-team"]{display:none}
   .dx-pane[data-open],.dx-pane:has(.dx-question){overflow:auto;max-height:min(352px,100dvh - 100px)}
-  .dx-pane .dx-ultra-hint{position:absolute;left:0;right:0;text-align:center;line-height:18px;opacity:0;pointer-events:none;color:var(--dx-violet);font-size:11px}
-  .dx-pane:has(.dx-hit[data-end]) .dx-model{visibility:hidden}
-  .dx-pane:has(.dx-hit[data-end]) .dx-ultra-hint{opacity:1}
 
 
   @supports(color:light-dark(black,white)){.dx-pane{--dx-blue:light-dark(#0069ca,#76baff);--dx-violet:light-dark(#592f9c,#c9a6ff)}}
   [data-theme=dark] .dx-pane{--dx-blue:#76baff;--dx-violet:#c9a6ff}
   @media(prefers-reduced-motion:reduce){.dx-pane *,.dx-pane *::before,.dx-pane *::after{transition:none!important;animation:none!important}}
-  @media(forced-colors:active){.dx-pane .dx-thumb,.dx-pane .dx-rail::before,.dx-pane .dx-sky{border:1px solid ButtonText}.dx-pane .dx-rail i,.dx-pane .dx-fill{forced-color-adjust:none;background:Highlight}.dx-pane .dx-thumb{background:Canvas}}
+  @media(forced-colors:active){.dx-pane .dx-thumb,.dx-pane .dx-rail::before,.dx-pane .dx-sky{border:1px solid ButtonText}.dx-pane .dx-tick,.dx-pane .dx-fill{forced-color-adjust:none;background:Highlight}.dx-pane .dx-thumb{background:Canvas}}
 
 
   `
@@ -610,7 +718,7 @@ export function createPersistent(require) {
         run(on?'stop':'enable')
       }},
       h('svg',{width:17,height:17,viewBox:'0 0 24 24',fill:'none','aria-hidden':true},
-        h('path',{d:'M12 12C10 9.1 8.4 7.5 6.5 7.5a4.5 4.5 0 0 0 0 9c4.3 0 6.7-9 11-9a4.5 4.5 0 0 1 0 9c-1.9 0-3.5-1.6-5.5-4.5Z',stroke:'currentColor',strokeWidth:2.4,strokeLinecap:'round',strokeLinejoin:'round'})))
+        h('path',{d:'M12 12C10 9.1 8.4 7.5 6.5 7.5a4.5 4.5 0 0 0 0 9c4.3 0 6.7-9 11-9a4.5 4.5 0 0 1 0 9c-1.9 0-3.5-1.6-5.5-4.5Z',stroke:'currentColor',strokeWidth:1.5,strokeLinecap:'round',strokeLinejoin:'round'})))
   }
 
   function ReasoningPane({locked=false,sessionId,models,tm,openModel,dismiss,teams,useProjection,useSession,legacy=false,reportFailure=()=>{}}){
@@ -640,6 +748,7 @@ export function createPersistent(require) {
     const teamAvailable=!!(sessionId&&team&&!child&&(legacy?!data.offline:teams?.current))
     const ultra=teamAvailable&&team.enabled===true
     const identity=JSON.stringify([sessionId,current?.provider,current?.model])
+    const boltSetting=React.useSyncExternalStore(subscribeBolt,()=>boltState.get(identity))
     const choices=[]
     if(reasoning?.defaultEffort===undefined)choices.push({effort:undefined,label:tm('effort.providerDefault',undefined,'Default')})
     for(const e of levels)choices.push({effort:e.id,label:e.name||e.id})
@@ -647,7 +756,7 @@ export function createPersistent(require) {
     const fastOn=!!fast&&effective===fast.id
     let index=choices.findIndex(c=>c.effort===effective)
     if(index<0&&fastOn){
-      index=choices.findIndex(c=>c.effort===boltState.get(identity)?.previous)
+      index=choices.findIndex(c=>c.effort===boltSetting?.previous)
       if(index<0)index=0
     }else if(index<0){
       choices.push({effort:effective,label:String(effective??'默认')})
@@ -704,6 +813,9 @@ export function createPersistent(require) {
             }
             throw err
           }
+          // Ultra selects the highest tier. Carry the lit bolt over as a
+          // visual boost only after the team switch succeeds.
+          if(choice.ultra&&fastOn)remember(identity,{previous:boltSetting?.previous,boost:true})
         }
         return true
       }catch(err){return failure(err)}
@@ -818,7 +930,14 @@ export function createPersistent(require) {
       const result=await run(name)
       if(name==='enable'&&result?.state?.enabled)setWarning(true)
     }
-    const bolt=h(FastBolt,{key:identity,identity,fast,active:fastOn,change:flipFast,disabled:disabled||on||ultra})
+    // In either locked mode the bolt must not replace the actual reasoning tier.
+    const mode=on?'持续模式':ultra?'Ultra':null
+    useEffect(()=>{
+      if(ready&&!mode&&boltSetting?.boost!=null)remember(identity,{previous:boltSetting.previous})
+    },[ready,mode,identity,boltSetting])
+    const boost=mode&&fast?value=>remember(identity,{previous:boltSetting?.previous,boost:value}):null
+    const speed=fast?(boost?boltSetting?.boost??fastOn:fastOn):boltSetting==='rgb'
+    const bolt=h(FastBolt,{key:identity,identity,fast,active:speed,change:flipFast,mode,lockedBoost:boost,disabled})
     const toggle=h(InfinityButton,{on,disabled,phase,run:action})
     return h('div',{className:'dx-pane',ref:pane,'data-on':on||undefined,'data-open':picker||undefined,'data-ultra':ultra||undefined,'data-team':allowUltra||undefined,onKeyDown:navigate,
       onPointerDownCapture:e=>e.currentTarget.removeAttribute('data-keys')},
@@ -826,7 +945,7 @@ export function createPersistent(require) {
       h(EffortSlider,{
         key:identity,
         choices:adjustable?choices:[],index,title,modelName,openModel:snap?.groups?.length?()=>{setConfirm(null);setPicker(p=>!p)}:openModel,defaultIndex:adjustable?defaultIndex:-1,
-        bolt,expanded:picker,inline:!!openModel,fixed:on,busy:writing||!!confirm||changing||locked||!!pending||snap?.status==='selecting'||!!sessionId&&!data,select,warning:warning&&on,toggle,
+        bolt,speed,expanded:picker,inline:!!openModel,fixed:on,busy:writing||!!confirm||changing||locked||!!pending||snap?.status==='selecting'||!!sessionId&&!data,select,warning:warning&&on,toggle,
       }),
       picker?h(ModelList,{snap,select:chooseModel,locked:locked||!!pending||writing||changing,openNative:openModel,close:foldPicker}):null,
       confirm?h('div',{className:'dx-question'},legacy?'退出 Ultra 将停止优先分工，已派出的团队任务会继续执行。':'退出 Ultra 会关闭当前会话的团队协作，可能影响进行中的任务和缓存复用。',
