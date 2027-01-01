@@ -1,59 +1,69 @@
 <p align="center">
-  <img src="docs/cover.svg" width="100%" alt="DSH·X 与 Dog 助手，支持语音对话、推理调节和持续模式">
+  <img src="docs/cover.svg" width="100%" alt="DSH·X 为 DeepSeek Harness 增加推理滑块、长任务进度和用量视图">
 </p>
 
-# DSH·X · 给 DeepSeek Harness 加个随身助手
+# DSH·X · DeepSeek Harness 桌面端与 Web 端增强插件
 
-**在电脑上开始一项任务，出门后用微信问一句「做到哪了？」** Dog 可以接着同一段会话聊。回到桌面，打开「活动」看任务进度，或者直接开口补充要求。它说到一半，你也可以随时打断。
+**发消息前，拖一下滑块选推理强度。任务跑起来，在输入框上方看进度。回复结束，按 Tab 把下一步建议填进草稿。**
 
-[**下载 v1.0.2**](https://github.com/unhuman1146/dsh-x/releases/download/v1.0.2/dsh-x-1.0.2.tgz) · [安装方法](#安装) · [Dog 接入指南](docs/dog.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/unhuman1146/dsh-x/issues)
+DSH·X 沿用你在 DSH 里配好的模型和会话，把常用操作放在输入框附近。你可以随时查看这段对话的上下文占用，也可以在个人资料里回看过去一年的 Token 用量。日常使用无需绑定聊天账号或自备服务器。
 
-适用于 DeepSeek Harness Desktop 和 Web 的社区插件。包名 `dsh-x`。[English quick start](#quick-start)
+[**下载 v1.0.2**](https://github.com/unhuman1146/dsh-x/releases/download/v1.0.2/dsh-x-1.0.2.tgz) · [安装方法](#安装) · [功能说明](#功能说明) · [更新记录](CHANGELOG.md) · [English](#quick-start)
 
-## 先试这三件事
+<a id="compare"></a>
 
-| 想做什么 | 从这里开始 |
-| --- | --- |
-| **让 Dog 记住你的习惯** | 左侧「Dog 助手 → 记忆」选择「手动」，添加「我喝咖啡不加糖」。以后回答相关问题时，Dog 会查找这条记忆。 |
-| **把难题交给团队** | 点输入框里的模型名，拖动滑块调整推理强度。支持团队工具时可选 **Ultra**。需要持续推进的任务，点 **∞** 开启持续模式。 |
-| **看清额度花在哪儿** | 左下角「个人资料」查看 Token 活动热力图和使用趋势。支持的套餐还能在账号旁直接看到剩余额度。 |
+## 和原版 DSH 相比，装上后有什么变化？
 
-Dog 支持微信、个人 QQ（OneBot v11）、QQ 官方机器人和自写前端。用本机运行时，远程接续需要电脑保持在线。也可以把 Dog 部署到自己的 Linux 服务器，关掉桌面后继续聊天和接收提醒。本机与云端分别保存会话和记忆。
+| 日常操作 | 原版 DSH 提供的能力 | DSH·X 增加的便利 |
+| --- | --- | --- |
+| 切模型、调推理 | 选择会话模型和支持的推理档位 | 在同一面板按供应商筛选、搜索模型，拖动滑块或用方向键逐档调整，一键恢复默认值。 |
+| 接着做下一步 | 在输入框里写追问，继续当前会话 | 回复后直接预览下一步建议，按 **Tab** 放入草稿，改好再发。可以单独选建议模型，也可以关闭。 |
+| 让多个智能体分工 | 支持团队工具的会话可以派出子任务 | **Ultra** 将最高推理档和团队分工放在同一入口，适合让不同智能体分别排查问题、复核结果。 |
+| 跟进多步任务 | 原生 Goal 管理长期目标，执行中可以插话 | 输入框上方显示当前操作和耗时。开启 **∞ 持续模式** 后，模型还可记录下一步、等待文件变化或定时复查。 |
+| 查用量和额度 | 会话提供上下文和 Token 等统计 | 输入框旁看上下文环、输出速度和缓存命中率，个人资料里按天或周看 **53 周热力图**。支持的套餐还能在侧栏看剩余额度。 |
+
+例如，排查一次构建失败时，可以先用普通档读日志。需要并行核对代码和测试时，切到 Ultra，再打开 ∞ 跟进验证结果。整个过程都能留在同一段会话里。
+
+> 各版本的原生入口有所不同。滑块按模型实际支持的档位显示，Ultra 需要团队工具，额度环需要可读取的套餐数据。生成建议、调用子智能体和唤醒复查可能增加模型用量。
+
+### 界面预览
+
+![输入框中的推理滑块、上下文与侧栏额度](docs/preview.png)
 
 <details>
-<summary>查看推理滑块、RGB 闪电与 Token 活动预览</summary>
+<summary>展开查看个人资料、Token 活动和 RGB 闪电</summary>
 
-以下为早期版本的离线演示图，使用模拟数据。新版增加了滑块粒子动效，并将较大的 Token 数按万、亿显示。
-
-![推理滑块与套餐额度](docs/preview.png)
-![RGB 闪电](docs/rgb.png)
 ![个人资料和 Token 活动](docs/profile.png)
+![RGB 闪电](docs/rgb.png)
 
 </details>
 
-如果你已经用 Dog 接续过一次任务，或者每天都在用推理滑块，欢迎点一下右上角的 **Star**。也欢迎在 [Issues](https://github.com/unhuman1146/dsh-x/issues) 告诉我们，你最想让 Dog 接入哪个应用。
+以上为早期版本的离线演示图，使用模拟数据。v1.0.2 新增滑块粒子动效，较大的 Token 数按万、亿显示。
+
+### 还可以按需使用
+
+- **项目开发**　通过 P 协议和 `/production-projects` 查阅项目验收、进度恢复与交付经验。做前端时，UI Craft 可按任务提供布局、交互和动效参考。
+- **跨设备对话**　[Dog 助手](docs/dog.md)支持可打断的语音、微信、QQ、自写前端和墨渊文字记忆。可在本机运行，或部署到自备的 Linux 主机。两端数据独立。
+- **反馈问题**　菜单里可以分别联系 DSH 官方和插件作者。插件问题可通过 GitHub 网页授权后提交公开 Issue，无需安装命令行工具。
+
+如果 DSH·X 让你每天少翻几次菜单，欢迎点个 **Star**。也欢迎在 [Issues](https://github.com/unhuman1146/dsh-x/issues) 说说你最想简化的操作。
 
 ## 安装
 
 1. 打开 DeepSeek Harness 的「插件 → 安装插件」。
 2. 粘贴下面这条安装地址，确认安装并启用 DSH·X。
-3. 等当前任务完成后，按提示重启。左侧会出现「Dog 助手」，点输入框里的模型名就能打开推理滑块。
+3. 等当前任务完成后，按提示重启。打开会话，点击输入框里的模型名即可看到推理滑块。
 
 ```text
 https://github.com/unhuman1146/dsh-x/releases/download/v1.0.2/dsh-x-1.0.2.tgz
 ```
 
-**想直接用记忆功能，推荐安装上面的发行包。** 包内附带 Windows x64 和 Linux x64 的墨渊 Rust 纯文字核心，无需另装 Python 或下载模型。首次使用前可在「记忆」里选择自动、手动或暂停。自动模式会从新的文字消息和语音转写中整理记忆，已配对的渠道共用同一份记忆。可用 `/不记 ` 跳过单条消息。
+支持 DSH `0.2.0-rc.2` 和 `>=0.3.0-rc.4 <0.5.0`。也可以通过仓库地址安装。发行包额外附带 Windows x64 和 Linux x64 的墨渊文字记忆程序，其他平台的说明见[可选记忆配置](docs/dog.md#核心版程序)。
 
-也可从 [Releases](https://github.com/unhuman1146/dsh-x/releases/tag/v1.0.2) 下载源码，或使用本仓库地址安装。Git 源码不含核心二进制文件，详见[墨渊安装说明](docs/dog.md#核心版程序)。其他平台可继续使用文字对话和固定偏好。
+已有同名开发包的用户请先备份原目录并核对安装来源。旧测试包可能有相同或更高的版本号。请勿同时加载重复注册相同路由的独立插件。
 
-### Quick start
-
-DSH·X is a community plugin for DeepSeek Harness Desktop and Web. Paste the [release package URL](https://github.com/unhuman1146/dsh-x/releases/download/v1.0.2/dsh-x-1.0.2.tgz) into **Plugins → Install plugin**. Open **Dog** for interruptible voice chat, or click the model name to adjust reasoning and start persistent tasks. The release includes the text-only Moyuan memory engine for Windows x64 and Linux x64. Voice needs a configured recognizer. Cloud mode runs on your own Linux server.
-
-源码支持 DSH `0.2.0-rc.2` 和 `>=0.3.0-rc.4 <0.5.0`。新版界面适配基于 `0.4.0-rc.2`。不同客户端版本的菜单、工具和统计字段可能不同。Windows 整机操作仅在 Windows 上可用。
-
-### 使用 DSH Desktop Beta 2.0.17-beta.1
+<details>
+<summary>旧版兼容说明 · DSH Desktop Beta 2.0.17-beta.1</summary>
 
 这版桌面端内置的 DSH 为 `0.2.0-rc.2`。v1.0.2 已包含以下适配。升级后请完全退出并重新打开 DSH Desktop。
 
@@ -61,7 +71,13 @@ DSH·X is a community plugin for DeepSeek Harness Desktop and Web. Paste the [re
 - 启用了实验性团队工具的主会话可使用 Ultra。旧版团队工具由宿主常驻提供，Ultra 选择最高推理档，并让当前主会话在适合且获得允许时优先分工。退出 Ultra 会取消此偏好，已派出的任务仍会继续。会话卸载或宿主重启后偏好失效。
 - 点击左下角账号菜单中的「个人资料」查看本机用量。输入框下方保留一份可点击的原生统计，未安装费用插件时不显示空的价格占位符。点击模型名前的圆环可查看上下文明细。
 
-已有同名开发包的用户请先备份原目录并核对安装来源。旧测试包可能有相同或更高的版本号。请勿同时加载重复注册相同路由的独立插件。
+</details>
+
+### Quick start
+
+DSH·X extends DeepSeek Harness Desktop and Web. Search across model providers, drag the reasoning slider, and press **Tab** to turn a suggested next step into an editable draft. **Ultra** pairs the highest available reasoning level with team tools on supported hosts. **Persistent mode** lets the agent report progress and wait for a file change or a scheduled check within the current turn. See context usage beside the composer, review 53 weeks of token activity, and check remaining quota for supported plans.
+
+Paste the [release package URL](https://github.com/unhuman1146/dsh-x/releases/download/v1.0.2/dsh-x-1.0.2.tgz) into **Plugins → Install plugin**, enable DSH·X and restart when prompted. Click the model name in the composer to get started. [Dog voice and messaging](docs/dog.md) is optional.
 
 ## 使用前须知
 
@@ -121,7 +137,7 @@ DSH·X is a community plugin for DeepSeek Harness Desktop and Web. Paste the [re
 
 点右侧 **∞** 后轨道会变成紫色。本面板会固定当前档位，直接发送任务即可。再点一次可退出。默认关闭，设置只跟随当前打开的主会话。切换其他会话不会传递开关。
 
-请检查构建失败的原因，修好后跑完回归测试，确认产物可以打开再交付。中途我问进度时，先简答再继续。
+> 请检查构建失败的原因，修好后跑完回归测试，确认产物可以打开再交付。中途我问进度时，先简答再继续。
 
 - **同一轮内推进**　DSH 按正常的模型和工具流程执行。模型可用 `persistent_update` 把简短的已完成事项和下一步显示到输入框上方。明确标记有未完成工作却提前收尾时，插件在本轮内给一次核对机会。同一段文字不会触发循环。普通回答、完成和受阻都可以自然结束，不会自动排入下一轮。正常结束后开关保留，等待你发送下一条消息。
 - **中途补充**　用 DSH 的即时插话功能修正当前任务。排队发送的消息仍按 DSH 的队列规则在下一轮处理。已有的工具确认与权限要求保持不变。
@@ -166,6 +182,10 @@ DSH 技能目录仅登记 `dsh-x-protocol` 的简短说明。按任务调用该�
 - **连接应用**　可绑定微信、个人 QQ 的 OneBot v11、QQ 官方机器人，或启用带 Bearer 密钥的自写前端接口。只连接自己的账户，其他入口与当前 Dog 共享会话上下文。
 - **部署**　本机使用 DSH 的模型和工具。云端在自己的 Linux 服务器上通过 SSH 和 Docker 独立运行，用单独配置的模型完成文字对话和提醒。云端有自己的历史、偏好和渠道，不能操作本机电脑。详见 [Dog 接入与部署指南](docs/dog.md)。
 
+#### 可选的墨渊文字记忆
+
+使用 [v1.0.2 安装包](https://github.com/unhuman1146/dsh-x/releases/download/v1.0.2/dsh-x-1.0.2.tgz) 时，包内附带 Windows x64 和 Linux x64 的墨渊 Rust 纯文字核心，无需另装 Python 或下载模型。首次使用前可在「记忆」里选择自动、手动或暂停。自动模式会从新的文字消息和语音转写中整理记忆，已配对的渠道共用同一份记忆。可用 `/不记 ` 跳过单条消息。
+
 #### 连接微信
 
 在「Dog 助手 → 连接应用 → 微信」点「微信扫码连接」，用本人的手机微信扫码并确认，再在微信机器人私聊里发第一条消息。原「插件 → 个人助理 · 微信」入口继续管理本机助理。本机模式下电脑需要保持运行 DSH，微信与桌面沿用选中会话的模型、历史、工具和权限。
@@ -176,7 +196,7 @@ DSH 技能目录仅登记 `dsh-x-protocol` 的简短说明。按任务调用该�
 
 微信连接使用腾讯 iLink 本人扫码流程。本机绑定令牌保存在 DSH 凭据服务，云端保存在独立的数据卷中。点击「解除微信绑定」即可停止收发。个人助理接收绑定人的私聊文字和已转写的语音，长回复按段发送，文件消息会收到不支持文件的提示。较长任务会发简短中文进度。
 
-### 在 Windows 上操作整台电脑
+#### 在 Windows 上操作整台电脑
 
 在本机「插件 → 个人助理 · 微信」点击「开启整机操作」，再在 Windows 弹出的控制面板点「允许整机操作」。桌面上会保留一个带停止按钮的小窗。现在可以在这段 DSH 会话或已绑定的微信私聊中发自然语言任务，例如“打开计算器，算一下 128 乘以 37，告诉我结果”。
 

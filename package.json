@@ -1,7 +1,7 @@
 {
   "name": "dsh-x",
   "version": "1.0.2",
-  "description": "在 DeepSeek Harness 里用语音、微信或 QQ 和 Dog 对话，用墨渊记住偏好。输入框内调整推理强度，开启 Ultra 协作或持续模式，查看 Token 用量与额度。",
+  "description": "在 DeepSeek Harness 输入框里搜索模型、滑动调节推理强度，按 Tab 采纳下一步建议。用 Ultra 分工、用 ∞ 跟进长任务，通过 Token 热力图和额度环查看用量。另含项目实践指南、UI Craft 和可选的 Dog 助手。",
   "repository": {"type": "git", "url": "git+https://github.com/unhuman1146/dsh-x.git"},
   "homepage": "https://github.com/unhuman1146/dsh-x#readme",
   "bugs": "https://github.com/unhuman1146/dsh-x/issues",
@@ -11,19 +11,19 @@
   "keywords": [
     "dsh-plugin",
     "deepseek-harness",
-    "voice-assistant",
-    "wechat",
-    "onebot",
-    "qq-bot",
-    "agent-memory",
+    "model-selector",
+    "reasoning",
+    "multi-agent",
     "token-usage",
     "productivity",
-    "usage"
+    "developer-tools",
+    "voice-assistant",
+    "agent-memory"
   ],
   "icon": "./icon.svg",
   "meta": {
     "title": "DSH·X",
-    "description": "在 DeepSeek Harness 里用语音、微信或 QQ 和 Dog 对话，用墨渊记住偏好。输入框内调整推理强度，开启 Ultra 协作或持续模式，查看 Token 用量与额度。"
+    "description": "在 DeepSeek Harness 输入框里搜索模型、滑动调节推理强度，按 Tab 采纳下一步建议。用 Ultra 分工、用 ∞ 跟进长任务，通过 Token 热力图和额度环查看用量。另含项目实践指南、UI Craft 和可选的 Dog 助手。"
   },
   "exports": {
     ".": "./index.js",
@@ -81,8 +81,8 @@
     "catalog": {
       "category": "ui",
       "summary": {
-        "zh": "在 DeepSeek Harness 里用语音、微信或 QQ 和 Dog 对话，用墨渊记住偏好。输入框内调整推理强度，开启 Ultra 协作或持续模式，查看 Token 用量与额度。",
-        "en": "Talk to Dog by voice, WeChat or QQ. Remember preferences with Moyuan, adjust reasoning in the composer, start Ultra teams or persistent tasks, and track token usage."
+        "zh": "在 DeepSeek Harness 输入框里搜索模型、滑动调节推理强度，按 Tab 采纳下一步建议。用 Ultra 分工、用 ∞ 跟进长任务，通过 Token 热力图和额度环查看用量。另含项目实践指南、UI Craft 和可选的 Dog 助手。",
+        "en": "Search models, adjust reasoning and accept next steps with Tab in DeepSeek Harness. Coordinate agents with Ultra, track long tasks with persistent mode, and monitor tokens and quotas. Includes project guides, UI Craft and optional Dog chat."
       },
       "capabilities": [
         "agents",

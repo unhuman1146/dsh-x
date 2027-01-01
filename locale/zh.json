@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH·X",
-    "description": "在 DeepSeek Harness 里用语音、微信或 QQ 和 Dog 对话，用墨渊记住偏好。输入框内调整推理强度，开启 Ultra 协作或持续模式，查看 Token 用量与额度。"
+    "description": "在 DeepSeek Harness 输入框里搜索模型、滑动调节推理强度，按 Tab 采纳下一步建议。用 Ultra 分工、用 ∞ 跟进长任务，通过 Token 热力图和额度环查看用量。另含项目实践指南、UI Craft 和可选的 Dog 助手。"
   }
 }
